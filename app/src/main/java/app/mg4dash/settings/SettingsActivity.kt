@@ -82,7 +82,7 @@ class SettingsActivity : AppCompatActivity() {
             t.chip.isSelected = k == i
             t.chip.typeface = Typeface.create(if (k == i) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
         }
-        prefs.raw.edit().putInt("settings_tab", i).apply()
+        if (prefs.raw.getInt("settings_tab", -1) != i) prefs.raw.edit().putInt("settings_tab", i).apply()
         showHiddenCount()
     }
 
