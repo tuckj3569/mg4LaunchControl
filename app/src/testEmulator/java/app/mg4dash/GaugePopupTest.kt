@@ -80,7 +80,7 @@ class GaugePopupTest {
 
     companion object {
         /** The window over the settings, or with [held] that gauge's small one over the Vehicle page; [before] sets what was chosen. */
-        fun window(light: Boolean = false, classic: Boolean = false, held: Gauge? = null, before: (GaugeSet) -> Unit = { it.gauges = listOf(Gauge.DRIFT, Gauge.WAVES, Gauge.BATTERY); it.places = GaugePlace.entries.toSet() }, test: (Open) -> Unit) {
+        fun window(light: Boolean = false, classic: Boolean = false, held: Gauge? = null, before: (GaugeSet) -> Unit = { it.gauges = listOf(Gauge.DRIFT, Gauge.WAVES, Gauge.BATTERY); it.places = GaugePlace.chosen.toSet() }, test: (Open) -> Unit) {
             val prefs = Prefs(RuntimeEnvironment.getApplication())
             prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putInt("home_style", 1).putInt("bar_side", 1).putInt("vehicle_layout", if (classic) 2 else 1)
                 .putInt("theme_style", if (light) 1 else 2).putInt("theme_mode", if (light) 2 else 1).commit()
@@ -102,7 +102,7 @@ class GaugePopupTest {
     @Test fun oneChoiceForAll() = window { w ->
         assertEquals("one beside the choices", 1, w.gauges().size)
         w.press(R.string.sg_t_orb); assertEquals(listOf(Gauge.WAVES, Gauge.ORB, Gauge.DRIFT, Gauge.BATTERY), set.gauges)
-        assertEquals("the one just ticked, on the page", listOf(Gauge.ORB, Gauge.WAVES), GaugePlace.entries.map { set.spot(it).now })
+        assertEquals("the one just ticked, on the page", listOf(Gauge.ORB, Gauge.WAVES), GaugePlace.chosen.map { set.spot(it).now })
         w.press(R.string.sg_t_orb); assertEquals("ticked off", listOf(Gauge.WAVES, Gauge.DRIFT, Gauge.BATTERY), set.gauges); assertEquals(Gauge.WAVES, set.spot(GaugePlace.TYRES).now)
         for (g in listOf(R.string.sg_t_drift, R.string.sg_t_waves, R.string.vh_battery)) w.press(g)
         assertEquals("the last one stays", listOf(Gauge.BATTERY), set.gauges)
@@ -117,7 +117,7 @@ class GaugePopupTest {
         w.press(R.string.cluster_tile); assertTrue(prefs.clusterNavTakeover); assertEquals(setOf(GaugePlace.CLUSTER), set.places)
         w.press(R.string.sg_undo); assertEquals(emptySet<GaugePlace>(), set.places)
         w.pill(R.string.flow_opt_tyres).performClick(); w.lay(); assertEquals(page, set.places); assertTrue(w.gauges().single().demo)
-        w.press(R.string.cluster_tile); assertEquals(GaugePlace.entries.toSet(), set.places)
+        w.press(R.string.cluster_tile); assertEquals(GaugePlace.chosen.toSet(), set.places)
         w.press(R.string.sg_undo); assertFalse(prefs.clusterNavTakeover); assertEquals(page, set.places)
         w.press(R.string.sg_undo); assertEquals(emptySet<GaugePlace>(), set.places)
         w.press(R.string.chg_history); assertEquals("a gauge chosen while off: on again, where they were", page, set.places); assertTrue(Gauge.HISTORY in set.gauges)
@@ -147,7 +147,7 @@ class GaugePopupTest {
 
     /** Opening a gauge's options leaves the cluster on its own, with gauges on the page or not. */
     @Test fun heldLeavesTheCluster() {
-        for (places in listOf(setOf(GaugePlace.CLUSTER), GaugePlace.entries.toSet())) window(before = { it.gauges = listOf(Gauge.ARC, Gauge.DRIFT); it.places = places; for (p in places) it.spot(p).now = Gauge.DRIFT }) { w ->
+        for (places in listOf(setOf(GaugePlace.CLUSTER), GaugePlace.chosen.toSet())) window(before = { it.gauges = listOf(Gauge.ARC, Gauge.DRIFT); it.places = places; for (p in places) it.spot(p).now = Gauge.DRIFT }) { w ->
             w.hold(R.string.sg_t_arc); w.press(R.string.sg_peak_pin); w.press(R.string.sg_c_violet)
             assertEquals("$places", Gauge.DRIFT, set.spot(GaugePlace.CLUSTER).now); assertEquals("the one held is seen", Gauge.ARC.kind, w.gauges().first().kind)
             w.press(R.string.tu_done); assertEquals("$places", Gauge.DRIFT, set.spot(GaugePlace.CLUSTER).now)
@@ -164,7 +164,7 @@ class GaugePopupTest {
         for (t in ColourTheme.entries.drop(1)) {
             w.press(t.nameRes); assertEquals(t, set.look.themeOf(Gauge.WAVES)); assertEquals(ColourTheme.ORIGINAL, set.look.theme); assertTrue(w.key(w.s(t.nameRes)).isSelected); assertFalse(w.key(w.s(R.string.sg_same)).isSelected)
             assertEquals("seen at once", set.look.theme(Gauge.WAVES, mode()), w.gauges().first().activeTheme())
-            assertEquals("the same on the page and on the cluster", 1, GaugePlace.entries.map { set.spot(it).theme(3, Gauge.WAVES) }.toSet().size)
+            assertEquals("the same on the page and on the cluster", 1, GaugePlace.chosen.map { set.spot(it).theme(3, Gauge.WAVES) }.toSet().size)
         }
         for (g in Gauge.entries - Gauge.WAVES) assertEquals("$g", before.theme(g, 3), set.look.theme(g, 3))
         w.press(R.string.tu_done); assertTrue("back to the gauges", w.has(R.string.sg_t_orb) && w.has(R.string.sg_hold))
@@ -255,15 +255,15 @@ class GaugePopupTest {
     }
 
     /** With the other layout of the Vehicle page there are no sides: the cluster only, and it is said. */
-    @Test fun theOtherLayout() = window(classic = true, before = { it.gauges = listOf(Gauge.ARC); it.places = GaugePlace.entries.toSet() }) { w ->
+    @Test fun theOtherLayout() = window(classic = true, before = { it.gauges = listOf(Gauge.ARC); it.places = GaugePlace.chosen.toSet() }) { w ->
         assertTrue(w.has(R.string.cluster_tile) && w.has(R.string.sg_where_desc) && w.has(R.string.sg_where_cluster)); assertFalse(w.has(R.string.sg_where_tyres) || w.has(R.string.flow_opt_tyres))
-        w.press(R.string.sg_t_orb); assertEquals("seen where it can be, the page left as it was", listOf(Gauge.ARC, Gauge.ORB), GaugePlace.entries.map { set.spot(it).now }); assertEquals(0, w.rebuilt)
+        w.press(R.string.sg_t_orb); assertEquals("seen where it can be, the page left as it was", listOf(Gauge.ARC, Gauge.ORB), GaugePlace.chosen.map { set.spot(it).now }); assertEquals(0, w.rebuilt)
     }
 
     private fun fits() {
         val bad = linkedSetOf<String>()
         for (g in listOf(Gauge.LIVE, Gauge.CONSUMPTION)) window(held = g) { w -> read(w, "held $g", 700, bad) }
-        for (light in listOf(false, true)) window(light, classic = light, before = { it.gauges = Gauge.entries; it.places = GaugePlace.entries.toSet() }) { w ->
+        for (light in listOf(false, true)) window(light, classic = light, before = { it.gauges = Gauge.entries; it.places = GaugePlace.chosen.toSet() }) { w ->
             for (at in listOf("gauges", "live", "consumption")) {
                 when (at) {
                     "live" -> w.hold(R.string.sg_t_live)

@@ -21,7 +21,26 @@ internal class Car3dShot(
     val windows: FloatArray = FloatArray(4),
     val headlights: Boolean = false, val braking: Boolean = false, val left: Boolean = false, val right: Boolean = false,
     val look: Look = Look(), val cable: Cable? = null,
+    /** MG4 Hero only (all null or 0 on the Vehicle page): the studio behind the car, what moves on its floor, the warmth in the cabin, the varnish's extra gleam. */
+    val backdrop: Backdrop? = null, val floorFx: FloorFx? = null, val cabin: Cabin? = null, val coat: Float = 0f,
 ) {
+    /** A surface of its own behind the window: [base] with a pool of [glow] behind the car. */
+    class Backdrop(val base: Int, val glow: Int)
+
+    /**
+     * [road] how far the road has run under the car (metres) and [roadAlpha] how much of it shows; [power] -1 (regenerating) to 1
+     * (all of it drawn) and [phase] how far its stream has gone (turns); the lamps' light on the floor; [soc] 0 to 1 with [mode] 0 none,
+     * 1 charging, 2 V2L.
+     */
+    class FloorFx(
+        val road: Float = 0f, val roadAlpha: Float = 0f, val power: Float = 0f, val phase: Float = 0f,
+        val head: Boolean = false, val tail: Float = 0f, val left: Boolean = false, val right: Boolean = false,
+        val soc: Float = 0f, val mode: Int = 0,
+    )
+
+    /** The climate running: [warm] or cool. */
+    class Cabin(val warm: Boolean)
+
     /** [paint] and [roof] in linear light; [metal] and [gloss] 0 to 1; [light] the theme; [floor] the texture under the car. */
     class Look(val paint: FloatArray = floatArrayOf(.1f, .3f, .6f), val roof: FloatArray = floatArrayOf(.004f, .004f, .005f),
         val metal: Float = 0f, val gloss: Float = 1f, val light: Boolean = false, val floor: Bitmap? = null)
@@ -66,6 +85,9 @@ internal class Car3dScene(private val model: Car3dModel) {
     private val lamp = Program(CAR_VERTEX, LAMP_FRAGMENT)
     private val halo = Program(FLAT_VERTEX, HALO_FRAGMENT)
     private val ground = Program(FLAT_VERTEX, FLOOR_FRAGMENT)
+    // Made only for MG4 Hero: the Vehicle page never pays for them, nor fails with them
+    private val studio by lazy { Program(FLAT_VERTEX, STUDIO_FRAGMENT) }
+    private val stage by lazy { Program(FLAT_VERTEX, STAGE_FRAGMENT) }
     private val buffers = IntArray(4).also { GLES20.glGenBuffers(4, it, 0) }
     private val cableCount: Int
     private val floor = IntArray(1)
@@ -91,18 +113,20 @@ internal class Car3dScene(private val model: Car3dModel) {
     fun draw(s: Car3dShot, w: Int, h: Int) {
         GLES20.glViewport(0, 0, w, h)
         GLES20.glDepthMask(true)
-        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        GLES20.glClearColor(0f, 0f, 0f, if (s.backdrop != null) 1f else 0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         val sight = s.camera.matrix(s.w, s.h); val eye = s.camera.eye()
+        s.backdrop?.let { backdrop(s, it, w, h) }
         floor(s, sight, w, h)
+        s.floorFx?.let { floorFx(it, sight) }
 
         val places = places(s)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
         body.use()
         body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2])
-        body.set("uLens", 0f)
+        body.set("uLens", 0f); body.set("uCoat", s.coat)
         parts(body, sight, places) { use, _ ->
             when (use) {
                 Car3dModel.Use.PAINT -> tint(s.look.paint, s.look.metal, s.look.gloss)
@@ -144,6 +168,7 @@ internal class Car3dScene(private val model: Car3dModel) {
             c != null
         }
         halos(s, sight, eye, places)
+        s.cabin?.let { cabin(it, s, sight) }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDisable(GLES20.GL_BLEND)
     }
 
@@ -260,6 +285,54 @@ internal class Car3dScene(private val model: Car3dModel) {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 
+    // ── MG4 Hero's studio ──
+
+    /** A quad over the floor or the screen: nothing else of the car's buffers in use. */
+    private fun square() {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glEnableVertexAttribArray(0)
+        for (i in 1 until 3) GLES20.glDisableVertexAttribArray(i)
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, SQUARE)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    private fun backdrop(s: Car3dShot, b: Car3dShot.Backdrop, w: Int, h: Int) {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(false); GLES20.glDisable(GLES20.GL_BLEND)
+        studio.use(); studio.matrix("uSight", Car3dMatrix.identity())
+        studio.set("uAt", 0f, 0f, 0f); studio.set("uAcross", 1f, 0f, 0f); studio.set("uUp", 0f, 1f, 0f)
+        // Behind the car wherever it has glided to
+        studio.set("uCentre", s.camera.cx / s.w * 2 - 1, 1 - s.camera.cy / s.h * 2)
+        studio.set("uAspect", w.toFloat() / h)
+        rgb(studio, "uBase", b.base); rgb(studio, "uGlow", b.glow)
+        square()
+    }
+
+    private fun rgb(p: Program, name: String, c: Int) = p.set(name, (c shr 16 and 255) / 255f, (c shr 8 and 255) / 255f, (c and 255) / 255f)
+
+    private fun floorFx(f: Car3dShot.FloorFx, sight: FloatArray) {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(false)
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
+        stage.use(); stage.matrix("uSight", sight)
+        stage.set("uAt", 0f, 0f, 0f); stage.set("uAcross", STAGE_HALF, 0f, 0f); stage.set("uUp", 0f, 0f, -STAGE_HALF)
+        stage.set("uHalf", STAGE_HALF)
+        stage.set("uRoad", f.road, f.roadAlpha)
+        stage.set("uPower", f.power, f.phase)
+        stage.set("uLamps", if (f.head) 1f else 0f, f.tail, if (f.left) 1f else 0f, if (f.right) 1f else 0f)
+        stage.set("uBar", f.soc, f.mode.toFloat(), f.phase)
+        square()
+    }
+
+    private fun cabin(c: Car3dShot.Cabin, s: Car3dShot, sight: FloatArray) {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
+        halo.use(); halo.matrix("uSight", sight)
+        val d = s.camera.looks(); val across = floatArrayOf(sin(s.camera.yaw), 0f, cos(s.camera.yaw)); val up = Car3dCamera.cross(across, d)
+        halo.set("uAt", 0f, 1.12f, .05f)
+        halo.set("uAcross", across[0] * .95f, across[1] * .95f, across[2] * .95f); halo.set("uUp", up[0] * .42f, up[1] * .42f, up[2] * .42f)
+        if (c.warm) halo.set("uGlow", .34f, .18f, .04f) else halo.set("uGlow", .05f, .22f, .34f)
+        square()
+    }
+
     private fun cable(c: Car3dShot.Cable, sight: FloatArray) {
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[2]); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[3])
         for (i in 0 until 3) GLES20.glEnableVertexAttribArray(i)
@@ -295,6 +368,8 @@ internal class Car3dScene(private val model: Car3dModel) {
         private val THROUGH = mapOf("tail_lights" to .15f, "brake_lights" to .70f)
         /** Under this a lamp is a small one (how far it spreads from its middle, metres). */
         private const val SMALL = .03f
+        /** How far MG4 Hero's floor effects reach from the car's middle, metres. */
+        private const val STAGE_HALF = 7f
         /** Each lamp's halo: how strong, and how far it goes beyond the lamp (metres). */
         private val HALOS = mapOf(
             Car3dModel.Use.DAYTIME to (.34f to .16f), Car3dModel.Use.HEADLIGHT to (.60f to .26f), Car3dModel.Use.TAIL to (.24f to .13f),
@@ -366,7 +441,7 @@ internal class Car3dScene(private val model: Car3dModel) {
         private const val CAR_FRAGMENT = """
             precision mediump float;
             varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
-            uniform vec4 uTint; uniform vec2 uFinish; uniform float uLens;
+            uniform vec4 uTint; uniform vec2 uFinish; uniform float uLens; uniform float uCoat;
             void main() {
                 vec3 n = normalize(vN); vec3 v = normalize(vV);
                 float nv = dot(n, v);
@@ -388,6 +463,7 @@ internal class Car3dScene(private val model: Car3dModel) {
                 float lit = 0.06 + 0.19 * (0.5 + 0.5 * n.y) + 0.52 * key + 0.24 * fill;
                 vec3 c = base * lit * (1.0 - 0.25 * metal) + base * metal * (1.1 * room + 0.9 * glint);
                 vec3 back = vec3(0.93, 0.97, 1.0) * room * shine;
+                if (uCoat > 0.0) back += vec3(glint * glint * gloss * uCoat);
                 if (uLens > 0.0) gl_FragColor = vec4(sqrt(back) * 0.8, uLens);
                 else { float a = 1.0 - smoothstep(0.35, 0.95, vAlong); gl_FragColor = vec4(sqrt(c + back) * a, a); }
             }"""
@@ -420,6 +496,76 @@ internal class Car3dScene(private val model: Car3dModel) {
             varying vec2 vP;
             uniform vec3 uGlow;
             void main() { float t = max(0.0, 1.0 - length(vP)); gl_FragColor = vec4(uGlow * t * t * (0.35 + 0.65 * t * t), 0.0); }"""
+
+        /** The studio: a pool of light behind the car, dithered so that its slow fade has no bands. */
+        private const val STUDIO_FRAGMENT = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            varying vec2 vP;
+            uniform vec2 uCentre; uniform float uAspect; uniform vec3 uBase; uniform vec3 uGlow;
+            void main() {
+                float r = length((vP - uCentre) * vec2(uAspect * 0.62, 1.0));
+                vec3 c = mix(uGlow, uBase, smoothstep(0.0, 1.35, r));
+                float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+                gl_FragColor = vec4(c + (n - 0.5) / 255.0, 1.0);
+            }"""
+
+        /** Added over the floor, in metres: x the car's left, z its front. */
+        private const val STAGE_FRAGMENT = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            varying vec2 vP;
+            uniform float uHalf; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar;
+            float band(float v, float at, float wide) { return 1.0 - smoothstep(wide * 0.4, wide, abs(v - at)); }
+            void main() {
+                float x = vP.x * uHalf; float z = -vP.y * uHalf; float ax = abs(x);
+                float fade = 1.0 - smoothstep(0.55, 1.0, length(vP));
+                vec3 c = vec3(0.0);
+                if (uRoad.y > 0.0) {
+                    float dash = step(0.45, fract((z + uRoad.x) / 1.6));
+                    float lanes = band(ax, 2.1, 0.05) * dash + 0.35 * band(ax, 3.6, 0.04);
+                    float cross_ = band(fract((z + uRoad.x) / 1.6), 0.5, 0.012) * (1.0 - smoothstep(1.2, 3.6, ax));
+                    c += vec3(0.30, 0.42, 0.55) * (lanes + 0.35 * cross_) * uRoad.y;
+                }
+                float p = uPower.x;
+                if (p > 0.02) {
+                    float t = fract(z * 0.55 + uPower.y);
+                    float lane = band(ax, 0.82, 0.30) * (1.0 - smoothstep(1.0, 3.8, -z)) * step(z, 1.6);
+                    vec3 hue = mix(vec3(0.10, 0.75, 0.95), vec3(1.0, 0.45, 0.12), smoothstep(0.35, 0.8, p));
+                    c += hue * lane * t * t * (0.25 + 0.75 * p);
+                } else if (p < -0.02) {
+                    float t = fract(ax * 1.4 + uPower.y);
+                    float area = (1.0 - smoothstep(1.3, 2.3, ax)) * (1.0 - smoothstep(1.2, 1.8, abs(z)));
+                    c += vec3(0.12, 0.85, 0.48) * area * t * t * min(1.0, -p * 2.0) * 0.8;
+                }
+                if (uLamps.x > 0.0 && z > 2.0) {
+                    float wide = 0.28 + (z - 2.0) * 0.22;
+                    float beam = band(ax, 0.66, wide) * exp(-(z - 2.0) * 0.55) * smoothstep(2.0, 2.5, z);
+                    c += vec3(0.55, 0.52, 0.42) * beam;
+                }
+                if (uLamps.y > 0.0 && z < -2.0) {
+                    float pool = exp(-(-z - 2.0) * 1.5) * (1.0 - smoothstep(0.5, 1.2, ax)) * smoothstep(2.0, 2.3, -z);
+                    c += vec3(0.75, 0.05, 0.04) * pool * uLamps.y;
+                }
+                float side = x > 0.0 ? uLamps.z : uLamps.w;
+                if (side > 0.0) c += vec3(0.60, 0.34, 0.03) * band(ax, 1.25, 0.55) * (band(z, 2.0, 0.9) + band(z, -2.0, 0.9));
+                if (uBar.y > 0.5) {
+                    float along = (z + 1.25) / 2.5;
+                    float track = band(ax, 1.14, 0.07) * step(0.0, along) * step(along, 1.0);
+                    vec3 hue = uBar.y < 1.5 ? vec3(0.20, 0.83, 0.55) : vec3(1.0, 0.62, 0.20);
+                    float lit = step(along, uBar.x);
+                    float run = 0.75 + 0.25 * sin((along * 3.0 + (uBar.y < 1.5 ? -uBar.z : uBar.z)) * 6.2832);
+                    c += track * mix(vec3(0.10), hue * run, lit);
+                    c += hue * 0.10 * (1.0 - smoothstep(0.6, 1.5, ax)) * (1.0 - smoothstep(1.0, 1.7, abs(z)));
+                }
+                gl_FragColor = vec4(c * fade, 0.0);
+            }"""
 
         private const val FLOOR_FRAGMENT = """
             #ifdef GL_FRAGMENT_PRECISION_HIGH

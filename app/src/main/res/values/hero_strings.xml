@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MG4 Hero, a build for one car: English only, outside i18n/strings.psv -->
+<resources>
+    <string name="st_style_hero" translatable="false">MG4 Hero</string>
+    <string name="hero_flip" translatable="false">Drive ⇄ Keeper</string>
+    <string name="hero_ready" translatable="false">READY</string>
+    <string name="hero_keeper" translatable="false">KEEPER</string>
+    <string name="hero_keep_now" translatable="false">Keep now</string>
+    <string name="hero_schedule" translatable="false">Schedule…</string>
+    <string name="hero_30m" translatable="false">30 min</string>
+    <string name="hero_1h" translatable="false">1 h</string>
+    <string name="hero_no_limit" translatable="false">No limit</string>
+    <string name="hero_open" translatable="false">Open</string>
+    <string name="hero_keeper_needs" translatable="false">Keeps the climate on, doors locked. Stops under %1$d %%.</string>
+    <string name="hero_keeper_locking" translatable="false">● Locking the doors soon</string>
+    <string name="hero_keeper_waiting" translatable="false">● Waiting for the next cycle</string>
+    <string name="hero_keeper_on" translatable="false">● Climate kept on</string>
+    <string name="hero_keeper_left" translatable="false">● Climate kept on · %1$d min left</string>
+    <string name="hero_keeper_done" translatable="false">Finished</string>
+    <string name="hero_keeper_battery" translatable="false">Stopped: battery low</string>
+    <string name="hero_climate" translatable="false">Climate</string>
+    <string name="hero_charge" translatable="false">Charge</string>
+    <string name="hero_power" translatable="false">Power</string>
+    <string name="hero_ac" translatable="false">A/C</string>
+    <string name="hero_auto" translatable="false">Auto</string>
+    <string name="hero_defrost" translatable="false">Defrost</string>
+    <string name="hero_seat" translatable="false">Seat %1$d</string>
+    <string name="hero_wheel" translatable="false">Wheel</string>
+    <string name="hero_limit" translatable="false">Limit %1$d %%</string>
+    <string name="hero_gun_lock" translatable="false">Lock plug</string>
+    <string name="hero_gun_unlock" translatable="false">Unlock plug</string>
+    <string name="hero_charge_page" translatable="false">Details</string>
+    <string name="hero_play" translatable="false">Play or pause</string>
+    <string name="hero_lock" translatable="false">Lock</string>
+    <string name="hero_unlock" translatable="false">Unlock</string>
+    <string name="hero_vent" translatable="false">Vent windows</string>
+    <string name="hero_close_windows" translatable="false">Close windows</string>
+    <string name="hero_again" translatable="false">%1$s: tap again</string>
+</resources>

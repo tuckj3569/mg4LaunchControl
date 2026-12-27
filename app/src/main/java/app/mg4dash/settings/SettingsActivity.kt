@@ -224,16 +224,17 @@ class SettingsActivity : AppCompatActivity() {
         // their drawing), Simple stays as it is; each style keeps its layout and cards, the edit mode changes them
         lateinit var paintStyle: () -> Unit
         fun styleMenu(v: View, big: Boolean) = app.mg4dash.ui.LayoutPicker.show(this, v,
-            app.mg4dash.ui.HomeSlots.layoutOf(prefs, big).takeIf { (prefs.homeStyle == Prefs.STYLE_BIG) == big && prefs.homeStyle != 1 }, big = big) {
+            app.mg4dash.ui.HomeSlots.layoutOf(prefs, big).takeIf { (prefs.homeStyle == Prefs.STYLE_BIG) == big && prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_HERO }, big = big) {
             app.mg4dash.ui.HomeSlots.choose(prefs, it); paintStyle(); followHome()
         }
-        val (layoutBtn) = choiceButtons(listOf(getString(R.string.st_style_standard) + "\u00A0▾"), { if (prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_BIG) 0 else -1 }) {}
+        val (layoutBtn) = choiceButtons(listOf(getString(R.string.st_style_standard) + "\u00A0▾"), { if (prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_BIG && prefs.homeStyle != Prefs.STYLE_HERO) 0 else -1 }) {}
         layoutBtn.setOnClickListener { styleMenu(it, big = false) }
         // Grand affichage (accessibility): everything bigger; Settings itself keeps its size
         val (bigBtn) = choiceButtons(listOf(getString(R.string.st_style_big) + "\u00A0▾"), { if (prefs.homeStyle == Prefs.STYLE_BIG) 0 else -1 }) {}
         bigBtn.setOnClickListener { styleMenu(it, big = true) }
         val (simpleBtn) = choiceButtons(listOf(getString(R.string.st_style_simple)), { if (prefs.homeStyle == 1) 0 else -1 }) { prefs.homeStyle = 1; paintStyle(); followHome() }
-        row(style, layoutBtn, bigBtn, simpleBtn)
+        val (heroBtn) = choiceButtons(listOf(getString(R.string.st_style_hero)), { if (prefs.homeStyle == Prefs.STYLE_HERO) 0 else -1 }) { prefs.homeStyle = Prefs.STYLE_HERO; paintStyle(); followHome() }
+        row(style, layoutBtn, bigBtn, simpleBtn, heroBtn)
         fun toHome(extra: String) {
             startActivity(android.content.Intent(this, app.mg4dash.MainActivity::class.java).putExtra(extra, true)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -249,14 +250,15 @@ class SettingsActivity : AppCompatActivity() {
         row(style, button(getString(R.string.tu_show)) { toHome(app.mg4dash.ui.Tutorial.EXTRA_SHOW) })
         paintStyle = {
             simpleBtn.isSelected = prefs.homeStyle == 1
-            layoutBtn.isSelected = prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_BIG
+            layoutBtn.isSelected = prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_BIG && prefs.homeStyle != Prefs.STYLE_HERO
+            heroBtn.isSelected = prefs.homeStyle == Prefs.STYLE_HERO
             bigBtn.isSelected = prefs.homeStyle == Prefs.STYLE_BIG
             listOf(layoutBtn to false, bigBtn to true).forEach { (btn, big) ->
                 btn.setCompoundDrawablesRelativeWithIntrinsicBounds(app.mg4dash.ui.LayoutPicker.glyph(this, app.mg4dash.ui.HomeSlots.layoutOf(prefs, big)), null, null, null)
                 btn.setPadding(dp(18), 0, dp(16), 0)
             }
-            // No cards to place in Simple
-            val cards = prefs.homeStyle != 1
+            // No cards to place in Simple nor in MG4 Hero
+            val cards = prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_HERO
             (editBtn.parent as View).visibility = if (cards) View.VISIBLE else View.GONE
             cardsBtn.isEnabled = cards; cardsBtn.alpha = if (cards) 1f else 0.4f
         }

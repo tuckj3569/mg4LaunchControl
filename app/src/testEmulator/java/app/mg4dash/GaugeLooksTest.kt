@@ -39,12 +39,12 @@ class GaugeLooksTest {
     @Before fun fresh() { prefs.raw.edit().clear().commit() }
 
     @Test fun nothingUntilChosen() {
-        for (p in GaugePlace.entries) { assertEquals(emptyList<Gauge>(), spot(p).gauges); assertNull(spot(p).now); assertNull(spot(p).step(1)) }
+        for (p in GaugePlace.chosen) { assertEquals(emptyList<Gauge>(), spot(p).gauges); assertNull(spot(p).now); assertNull(spot(p).step(1)) }
     }
 
     /** The Tyres tab and the cluster share the gauges and the look; each is on or off and on its own gauge. */
     @Test fun oneChoiceForEveryPlace() {
-        val all = GaugePlace.entries.toSet()
+        val all = GaugePlace.chosen.toSet()
         set.gauges = listOf(Gauge.WAVES, Gauge.BATTERY, Gauge.DRIFT); set.look = GaugeLook().with(ColourTheme.VIOLET)
         assertEquals("chosen, still off", emptySet<GaugePlace>(), set.places); assertNull(spot(GaugePlace.TYRES).now)
         set.turn(true); assertEquals("everywhere the first time", all, set.places)
@@ -53,7 +53,7 @@ class GaugeLooksTest {
             assertEquals(set.look.theme(Gauge.WAVES, 3).cruise, spot(p).theme(3).cruise)
         }
         assertEquals("round and round", listOf(Gauge.DRIFT, Gauge.BATTERY, Gauge.WAVES, Gauge.DRIFT), List(4) { spot(GaugePlace.TYRES).step(1) })
-        assertEquals("the other stays", listOf(Gauge.DRIFT, Gauge.WAVES), GaugePlace.entries.map { spot(it).now })
+        assertEquals("the other stays", listOf(Gauge.DRIFT, Gauge.WAVES), GaugePlace.chosen.map { spot(it).now })
         assertEquals(Gauge.BATTERY, spot(GaugePlace.CLUSTER).step(-1))
         set.gauges -= Gauge.DRIFT; assertEquals("no longer ticked: the first of the others", Gauge.WAVES, spot(GaugePlace.TYRES).now); assertEquals(Gauge.BATTERY, spot(GaugePlace.CLUSTER).now)
         set.gauges = emptyList(); assertEquals("never none", listOf(Gauge.WAVES, Gauge.BATTERY), set.gauges)
@@ -70,7 +70,7 @@ class GaugeLooksTest {
 
     /** The gauges of the versions before stay where they were, the big dial being the first one now. */
     @Test fun whatWasThereBefore() {
-        fun shown() = GaugePlace.entries.map { spot(it).now }
+        fun shown() = GaugePlace.chosen.map { spot(it).now }
         prefs.raw.edit().putBoolean("simple_gauge", true).commit()
         assertEquals(listOf(Gauge.CONSUMPTION, null), shown()); assertEquals(listOf(Gauge.CONSUMPTION), set.gauges)
         prefs.raw.edit().putInt("simple_gauge_sides", 1).putInt("simple_gauge_driver", 3).commit(); assertEquals("on the driver's side only: it moves over", listOf(Gauge.BATTERY, null), shown())
@@ -87,8 +87,8 @@ class GaugeLooksTest {
         for (id in gone) {
             assertNull(id, Gauge.of(id))
             fun was(all: String) = prefs.raw.edit().clear().putString("gauge_set", all).putBoolean("gauge_other_on", true).putString("gauge_other_now", id).putBoolean("cluster_nav_takeover", true).putString("cluster_now", id).putString("gauge_look", "set=6;$id.set=4").commit()
-            was(id); assertEquals(id, listOf(Gauge.ARC), set.gauges); for (p in GaugePlace.entries) { assertEquals(id, Gauge.ARC, spot(p).now); assertEquals(ColourTheme.AMBER, set.look.themeOf(Gauge.ARC)) }
-            was("$id,waves,battery"); assertEquals(id, listOf(Gauge.WAVES, Gauge.BATTERY), set.gauges); for (p in GaugePlace.entries) assertEquals(id, Gauge.WAVES, spot(p).now)
+            was(id); assertEquals(id, listOf(Gauge.ARC), set.gauges); for (p in GaugePlace.chosen) { assertEquals(id, Gauge.ARC, spot(p).now); assertEquals(ColourTheme.AMBER, set.look.themeOf(Gauge.ARC)) }
+            was("$id,waves,battery"); assertEquals(id, listOf(Gauge.WAVES, Gauge.BATTERY), set.gauges); for (p in GaugePlace.chosen) assertEquals(id, Gauge.WAVES, spot(p).now)
         }
         // The simple ones of the first version, by their number: the power and the tyres
         for (kind in listOf(1, 4, 6, 8)) { prefs.raw.edit().clear().putBoolean("simple_gauge", true).putInt("simple_gauge_other", kind).commit(); assertEquals("$kind", Gauge.ARC, spot(GaugePlace.TYRES).now) }
@@ -242,7 +242,7 @@ class GaugeLooksTest {
         assertEquals("what another version adds is left aside", GaugeLook().with(Gauge.ORB, ColourTheme.EMERALD), GaugeLook.decode("red=4;new=3;needle=5;m3=8;fx=1;ndl=x;orb.regen=2;orb.needle=1;orb.set=3;round.set=4;arc.set=99;later.red=1;.red=2;;"))
         assertEquals(GaugeLook(), GaugeLook.decode(null)); assertEquals("and a set not known", ColourTheme.ORIGINAL, GaugeLook.decode("set=99").theme)
         prefs.raw.edit().putString("gauge_set", "arc,later,orb").commit(); assertEquals(listOf(Gauge.ARC, Gauge.ORB), set.gauges)
-        set.all = GaugeSet.Saved(GaugePlace.entries.toSet(), listOf(Gauge.ARC, Gauge.ORB), listOf(Gauge.ORB, Gauge.ARC), look); set.turn(false); set.turn(true)
+        set.all = GaugeSet.Saved(GaugePlace.chosen.toSet(), listOf(Gauge.ARC, Gauge.ORB), listOf(Gauge.ORB, Gauge.ARC), look); set.turn(false); set.turn(true)
         val keys = prefs.raw.all.keys
         for (key in keys) { assertTrue(key, Profiles.classified(key)); assertEquals("$key: the gauges are the driver's, what the cluster shows the car's", !key.startsWith("cluster_"), Profiles.isPersonal(key)) }
         assertEquals(keys.toString(), setOf("gauge_set", "gauge_look", "gauge_places", "gauge_other_on", "gauge_other_now", "gauge_on_tyres", "cluster_now", "cluster_nav_takeover"), keys)

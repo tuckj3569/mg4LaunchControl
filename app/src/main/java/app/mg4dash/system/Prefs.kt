@@ -10,6 +10,8 @@ import kotlin.reflect.KProperty
 class Prefs(context: Context) {
     private val appCtx: Context = context.applicationContext ?: context
     companion object {
+        /** [homeStyle] of MG4 Hero, the 3D car's home. */
+        const val STYLE_HERO = 4
         /** [homeStyle] of Grand affichage (2 is taken by the old Map style). */
         const val STYLE_STANDARD = 0
         const val STYLE_SIMPLE = 1

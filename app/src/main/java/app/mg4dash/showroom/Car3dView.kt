@@ -34,7 +34,7 @@ import kotlin.math.exp
  * nothing to show, or if the head unit cannot draw it, [showing] is false and the picture stays.
  */
 @SuppressLint("ViewConstructor")
-internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+internal class Car3dView(context: Context, private val onTop: Boolean = true) : SurfaceView(context), SurfaceHolder.Callback {
     /** The 3D car is on the screen, or no longer is: the picture under it goes, or comes back. */
     var onShowing: ((Boolean) -> Unit)? = null
     var showing = false
@@ -47,8 +47,9 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
     private var drawer: Car3dDrawer? = null
 
     init {
-        setZOrderOnTop(true)
-        holder.setFormat(PixelFormat.TRANSLUCENT)
+        // Behind the window for MG4 Hero: everything of the page is drawn over the car, and the surface needs no transparency
+        if (onTop) setZOrderOnTop(true)
+        holder.setFormat(if (onTop) PixelFormat.TRANSLUCENT else PixelFormat.OPAQUE)
         holder.addCallback(this)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -131,6 +132,61 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
 
     fun plug(state: PlugState) { if (state != plug) { plug = state; wake() } }
 
+    // ── MG4 Hero ──
+
+    var backdrop: Car3dShot.Backdrop? = null
+        set(v) { field = v; wake() }
+    private var coat = 0f
+    private var hero = false
+    private var speedMps = 0f
+    private var road = 0f
+    private var roadAlpha = 0f
+    private var power = 0f
+    private var powerTo = 0f
+    private var phase = 0f
+    private var soc = 0f
+    private var cabin: Car3dShot.Cabin? = null
+    private var hazardSince = 0L
+    private var hazardUntil = 0L
+
+    /** The camera moved: what is laid over the car by it moves with it. */
+    var onCamera: ((Car3dCamera) -> Unit)? = null
+    val currentCamera: Car3dCamera? get() = camera
+
+    /** MG4 Hero's view [to], glided and turned to unless [animate] is false or there is no picture yet. */
+    fun placeHero(to: Car3dCamera, animate: Boolean = true) {
+        hero = true; coat = HERO_COAT
+        middle = to.cx
+        standard = to; turned = false; goal = to
+        if (camera == null || !showing || !animate) camera = to
+        camera?.let { onCamera?.invoke(it) }
+        wake()
+    }
+
+    /** The first view after a wake: from a little off [to], swept into it. */
+    fun sweepHero(to: Car3dCamera) {
+        hero = true; coat = HERO_COAT
+        middle = to.cx
+        camera = to.copy(yaw = to.yaw - SWEEP, scale = to.scale * .94f)
+        standard = to; turned = false; goal = to
+        wake()
+    }
+
+    /** What the floor and the cabin show: [powerNorm] -1 to 1, [charge] 0 to 1, [warm] null with the climate off. */
+    fun studio(powerNorm: Float, charge: Float, warm: Boolean?) {
+        val to = powerNorm.coerceIn(-1f, 1f).let { if (abs(it) < .03f) 0f else it }
+        val c = warm?.let(Car3dShot::Cabin)
+        if (to == powerTo && charge == soc && c?.warm == cabin?.warm) return
+        powerTo = to; soc = charge; cabin = c
+        wake()
+    }
+
+    /** Both sides' indicators, [count] times: the car's answer to a lock or unlock. */
+    fun flashHazard(count: Int = 2, now: Long = SystemClock.uptimeMillis()) {
+        hazardSince = now; hazardUntil = now + count * 2L * CarMotion.BLINK_MS
+        wake()
+    }
+
     // ── Where it is seen from ──
 
     private var camera: Car3dCamera? = null
@@ -157,6 +213,11 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
     fun turn(dx: Float, dy: Float) {
         if (width <= 0 || standard == null) return
         val from = goal ?: return
+        // MG4 Hero's car keeps its place and size: only turned
+        if (hero) {
+            goal = from.copy(yaw = from.yaw - dx / width * TURN, pitch = (from.pitch - dy / width * TURN * .6f).coerceIn(Car3dCamera.LOWEST, Car3dCamera.HIGHEST))
+            turned = true; wake(); return
+        }
         goal = Car3dCamera.free(from.yaw - dx / width * TURN, from.pitch - dy / width * TURN * .6f, width.toFloat(), height.toFloat(), middle)
         turned = true
         wake()
@@ -197,10 +258,17 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
         val dt = if (last == 0L) 0f else ((now - last) / 1000f).coerceIn(0f, .1f)
         last = now
         val busy = advance(dt)
+        camera?.let { onCamera?.invoke(it) }
         d.draw(shot(SystemClock.uptimeMillis()))
         main.removeCallbacks(edge)
         if (busy) { ticking = true; again.postFrameCallback(tick) }
-        else if (signal != CarMotion.Signal.NONE) main.postDelayed(edge, CarMotion.BLINK_MS - (SystemClock.uptimeMillis() - signalSince) % CarMotion.BLINK_MS + 2)
+        else {
+            val at = SystemClock.uptimeMillis()
+            val since = if (at < hazardUntil) hazardSince else if (signal != CarMotion.Signal.NONE) signalSince else null
+            if (since != null) main.postDelayed(edge, CarMotion.BLINK_MS - (at - since) % CarMotion.BLINK_MS + 2)
+            // Once more after the last flash, to put it out
+            else if (hazardUntil != 0L) { hazardUntil = 0L; main.post(edge) }
+        }
     }
 
     /** Everything moved on by [dt] seconds; true while something still moves. */
@@ -208,7 +276,7 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
         var busy = false
         goal?.let { g ->
             val c = camera ?: g
-            if (c.near(g)) camera = g else { camera = c.towards(g, 1 - exp(-dt * if (turned) 16f else 7f)); busy = true }
+            if (c.near(g)) camera = g else { camera = c.towards(g, 1 - exp(-dt * if (turned) 16f else if (hero) 6f else 7f)); busy = true }
         }
         if (spin != 0f || spinTo != 0f) {
             val dv = CarMotion.ACCEL * dt; val before = spin
@@ -231,16 +299,33 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
             windows[i] += (windowsTo[i] - windows[i]).coerceIn(-most, most)
             if (windows[i] != windowsTo[i]) busy = true
         }
+        // MG4Dash's own studio floor: the road running with the car, the power's stream, the charge's pulse
+        if (hero) {
+            speedMps = abs(spin) / abs(CarMotion.degreesPerSecond(36f, false)).coerceAtLeast(1f) * 10f
+            val to = if (speedMps > .3f) 1f else 0f
+            roadAlpha += (to - roadAlpha).coerceIn(-dt * 2f, dt * 2f)
+            if (roadAlpha > 0f) { road = (road + (if (spin > 0f) -1 else 1) * minOf(speedMps * .4f, ROAD_MOST) * dt) % ROAD_PERIOD; if (to > 0f || roadAlpha != to) busy = true }
+            power += (powerTo - power).coerceIn(-dt * 2.5f, dt * 2.5f)
+            if (power != powerTo || power != 0f) busy = true
+            if (power != 0f) phase = (phase + dt * (.5f + abs(power))) % 1f
+            if (plug?.flowing == true) phase = (phase + dt * .4f) % 1f
+        }
         if (plug?.flowing == true) { flow = (flow + dt * if (plug?.mode == PlugMode.V2L) -FLOW else FLOW).let { it - kotlin.math.floor(it) }; busy = true }
         return busy
     }
 
     internal fun shot(now: Long): Car3dShot {
         val lit = signal != CarMotion.Signal.NONE && CarMotion.blinkOn(now - signalSince)
+        val hazard = now < hazardUntil && CarMotion.blinkOn(now - hazardSince)
+        val left = hazard || lit && signal != CarMotion.Signal.RIGHT
+        val right = hazard || lit && signal != CarMotion.Signal.LEFT
+        val connected = plug?.takeIf { it.connected == true }
+        val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
+            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1)
         return Car3dShot(width.toFloat(), height.toFloat(), camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat()),
-            Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking,
-            lit && signal != CarMotion.Signal.RIGHT, lit && signal != CarMotion.Signal.LEFT, look,
-            plug?.takeIf { it.connected == true }?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) })
+            Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
+            connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },
+            backdrop, fx, cabin, coat)
     }
 
     // ── Its surface ──
@@ -258,7 +343,7 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
         lateinit var mine: Car3dDrawer
         // Said from its thread: one closed meanwhile has no say in the one there now
         fun said(what: () -> Unit) { main.post { if (drawer === mine) what() } }
-        mine = Car3dDrawer(context.applicationContext, first = { said { showing = true } },
+        mine = Car3dDrawer(context.applicationContext, opaque = !onTop, first = { said { showing = true } },
             // Without smooth edges of its own, drawn twice as large; too slow, not so large, then smaller than the screen
             plain = { said { sized(TWICE) } }, slow = { said { sized(if (detail > 1f) 1f else LESS) } },
             broken = { e -> said { Log.w(TAG, "not drawn here, the picture stays: $e"); giveUp() } })
@@ -302,6 +387,11 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
         /** On a head unit too slow for it: fewer pixels. */
         private const val LESS = .7f
         private const val TWICE = 2f
+        /** MG4 Hero: the varnish's gleam, the wake sweep's turn, the road's speed on the screen at most (m/s) and its pattern's length. */
+        private const val HERO_COAT = .45f
+        private val SWEEP = Math.toRadians(14.0).toFloat()
+        private const val ROAD_MOST = 6f
+        private const val ROAD_PERIOD = 1.6f
 
         private const val SPRING = (2 * PI * 1.4).toFloat()
         private const val DAMPING = .55f
@@ -322,7 +412,7 @@ internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder
  * [first]: the first picture is on the screen. [plain]: the head unit has no smooth edges. [slow]: pictures take too long, a smaller
  * surface is wanted.
  */
-internal class Car3dDrawer(private val context: Context, private val first: () -> Unit, private val plain: () -> Unit, private val slow: () -> Unit, private val broken: (Throwable) -> Unit) {
+internal class Car3dDrawer(private val context: Context, private val opaque: Boolean = false, private val first: () -> Unit, private val plain: () -> Unit, private val slow: () -> Unit, private val broken: (Throwable) -> Unit) {
     private val thread = GuardedThread("car3d") { fail(it) }.apply { start() }
     private val handler = Handler(thread.looper)
     private val next = AtomicReference<Car3dShot?>()
@@ -422,14 +512,17 @@ internal class Car3dDrawer(private val context: Context, private val first: () -
     }
 
     private fun choose(samples: Int, depth: Int): EGLConfig? {
-        val wanted = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, depth,
+        val alpha = if (opaque) 0 else 8
+        val wanted = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, alpha, EGL14.EGL_DEPTH_SIZE, depth,
             EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples,
             EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)
         val some = arrayOfNulls<EGLConfig>(16); val n = IntArray(1)
         if (!EGL14.eglChooseConfig(display, wanted, 0, some, 0, some.size, n, 0)) return null
         fun of(c: EGLConfig, what: Int) = IntArray(1).also { EGL14.eglGetConfigAttrib(display, c, what, it, 0) }[0]
         // Exactly 8 bits each: a surface with more has too little transparency
-        return some.take(n[0]).filterNotNull().firstOrNull { of(it, EGL14.EGL_ALPHA_SIZE) == 8 && of(it, EGL14.EGL_RED_SIZE) == 8 }
+        val fits = some.take(n[0]).filterNotNull().filter { of(it, EGL14.EGL_RED_SIZE) == 8 }
+        // Behind the window, one without transparency first, any with 8 bits of colour failing that
+        return fits.firstOrNull { of(it, EGL14.EGL_ALPHA_SIZE) == alpha } ?: fits.firstOrNull().takeIf { opaque }
     }
 
     private fun leave() {

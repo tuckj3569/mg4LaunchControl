@@ -194,7 +194,7 @@ class SimpleDrivingGaugeTest {
             fun opened() = GaugePopup.on(a).let { it?.close(); bench.idle(); assertEquals("no other screen", null, org.robolectric.Shadows.shadowOf(a).nextStartedActivity); it != null }
             assertTrue("${said()}", a.getString(R.string.sg_fx_off) in said()); assertFalse(opened())
             switch.performClick(); bench.idle()
-            assertEquals(GaugePlace.entries.toSet(), set.places); assertTrue(opened()); assertTrue("the line follows: ${said()}", said().any { a.getString(R.string.sg_t_arc) in it })
+            assertEquals(GaugePlace.chosen.toSet(), set.places); assertTrue(opened()); assertTrue("the line follows: ${said()}", said().any { a.getString(R.string.sg_t_arc) in it })
             switch.performClick(); bench.idle(); assertEquals(emptySet<GaugePlace>(), set.places); assertFalse("off opens nothing", opened())
             line.performClick(); bench.idle(); assertTrue(opened()); assertEquals("looking turns nothing on", emptySet<GaugePlace>(), set.places)
             // Changed elsewhere meanwhile
@@ -204,7 +204,7 @@ class SimpleDrivingGaugeTest {
     }
 
     @Test fun asChosen() {
-        for (bar in listOf(1, 2)) for (chosen in listOf(emptySet(), setOf(GaugePlace.TYRES), setOf(GaugePlace.CLUSTER), GaugePlace.entries.toSet())) {
+        for (bar in listOf(1, 2)) for (chosen in listOf(emptySet(), setOf(GaugePlace.TYRES), setOf(GaugePlace.CLUSTER), GaugePlace.chosen.toSet())) {
             prefs.raw.edit().clear().putInt("home_style", 1).putBoolean("tutorial_shortcuts_seen", true).commit()
             prefs.barSide = bar
             set.gauges = listOf(Gauge.DRIFT, Gauge.CONSUMPTION); set.places = chosen
@@ -368,7 +368,7 @@ class SimpleDrivingGaugeTest {
     }
 
     @Test fun usualPaneUnlessChosen() {
-        for (p in GaugePlace.entries) assertTrue("off by default", set.spot(p).gauges.isEmpty())
+        for (p in GaugePlace.chosen) assertTrue("off by default", set.spot(p).gauges.isEmpty())
         val (a, _) = openDriving()
         prefs.raw.edit().clear().putInt("home_style", 1).putBoolean("tutorial_shortcuts_seen", true).commit()
         val c = Robolectric.buildActivity(VehicleActivity::class.java).setup().visible()

@@ -49,6 +49,12 @@ internal data class Car3dCamera(
         return (row(0) / row(3) + 1) to (1 - row(1) / row(3))
     }
 
+    /** A point of the car is in front of the eye (only then does [shows] mean anything). */
+    fun ahead(x: Float, y: Float, z: Float): Boolean {
+        val d = looks(); val e = eye()
+        return d[0] * (x - e[0]) + d[1] * (y - e[1]) + d[2] * (z - e[2]) > .1f
+    }
+
     /** Part of the way to [to] ([t] 0 to 1): turned the short way round, and nearer or larger by ratio. */
     fun towards(to: Car3dCamera, t: Float): Car3dCamera {
         fun mix(a: Float, b: Float) = a + (b - a) * t
@@ -94,6 +100,26 @@ internal data class Car3dCamera(
             val tall = TALL * cos(p) + along * sin(-p) * NEARER + ROOM
             return Car3dCamera(yaw, p, 9f, min(2 * min(cx, w - cx) / (LENGTH + 2 * ROOM), h / tall), cx, h * .53f)
         }
+
+        // ── MG4 Hero's two views: the car in the [room] pixels wide about ([cx], [cy]), in a view [h] high ──
+
+        /** Front right, low, the nose towards the panel on the right. */
+        fun heroDrive(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_DRIVE_YAW, -7.5f, cx, cy, room, h)
+
+        /** Rear left, the charge port towards the driver, the nose towards the panel on the left. */
+        fun heroKeeper(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_KEEPER_YAW, -10.5f, cx, cy, room, h)
+
+        private fun hero(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float): Car3dCamera {
+            val yaw = Math.toRadians(yawDeg.toDouble()).toFloat(); val p = Math.toRadians(pitchDeg.toDouble()).toFloat()
+            val along = LENGTH * kotlin.math.abs(sin(yaw)) + BREADTH * kotlin.math.abs(cos(yaw))
+            val tall = TALL * cos(p) + along * sin(-p) * NEARER + ROOM
+            return Car3dCamera(yaw, p, HERO_DISTANCE, min(room / (along + 2 * ROOM), h * .92f / tall), cx, cy)
+        }
+
+        /** Turned from the drive view to the keeper view it goes past the nose and down the left side (176°, the short way). */
+        const val HERO_DRIVE_YAW = 38f
+        const val HERO_KEEPER_YAW = 214f
+        private const val HERO_DISTANCE = 8.4f
 
         /** The car, and the room left round it, metres. */
         private const val LENGTH = 4.3f
