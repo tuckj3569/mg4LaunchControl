@@ -1,10 +1,10 @@
 package app.mg4dash.ui
 
-/** MG4 Hero's two sides: the car on the left with the drive's panel, or on the right with the parked one. */
+/** The 3D car seen from its front, or from behind with its charge port, parked. */
 enum class HeroSide { DRIVE, KEEPER }
 
 /**
- * Which side MG4 Hero shows. It follows the car only when something changes (D or R engaged, the car starting to move, a plug
+ * Which side the 3D Vehicle page shows. It follows the car only when something changes (D or R engaged, the car starting to move, a plug
  * put in, keep-climate started): read again the same, it leaves what the driver chose.
  */
 class HeroSideController(start: HeroSide = HeroSide.DRIVE) {
@@ -38,14 +38,5 @@ class HeroSideController(start: HeroSide = HeroSide.DRIVE) {
         private const val MOVING_KMH = 3f
         private const val GEAR_R = 2
         private const val GEAR_D = 4
-
-        /** The studio's light: the charge's green, V2L's amber, else the drive mode's. */
-        fun accent(charging: Boolean, v2l: Boolean, driveMode: Int?): Int = when {
-            v2l -> 0xFF9F43
-            charging -> 0x34D399
-            driveMode == 4 -> 0xFB923C
-            driveMode == 2 -> 0x34D399
-            else -> 0x22D3EE
-        }
     }
 }

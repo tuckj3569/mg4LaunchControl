@@ -37,7 +37,7 @@ import java.util.Locale
 internal class SimpleVehicle(
     private val a: VehicleActivity, private val stage: CarStage,
     private val modes: List<Pair<Int, Int>>, private val style: () -> Unit,
-) {
+) : app.mg4dash.ui.GaugeHost {
     private val k = Kit(a)
     private val b = SimpleBoard(a)
     private var car = VehicleState()
@@ -107,17 +107,17 @@ internal class SimpleVehicle(
     /** A gauge reads the car only while its tab is the one open. */
     private fun showGauges() = gauges?.shown(started && b.other.index == TYRES_TAB)
 
-    val middle: View get() = b.middle
+    override val middle: View get() = b.middle
 
     /** The gauges' settings are [on] over the page: the gauges in sight, in a made-up drive; [flicked] when a swipe changed one. */
-    fun preview(on: Boolean, flicked: () -> Unit = {}) {
+    override fun preview(on: Boolean, flicked: () -> Unit) {
         val g = gauges ?: return
         g.demo = on; g.flicked = { showState(); flicked() }
         if (on) b.other.select(TYRES_TAB, animated = false) else g.refreshOptions()
     }
 
     /** The gauges as chosen now. */
-    fun refreshGauges() { gauges?.refreshOptions(); showState() }
+    override fun refreshGauges() { gauges?.refreshOptions(); showState() }
 
     /** The option changed in the settings meanwhile: the page built again. */
     fun shown(on: Boolean) {

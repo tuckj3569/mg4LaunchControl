@@ -187,73 +187,14 @@ class Car3dTest {
     @Test fun `off by default, and the same for every profile`() {
         assertFalse(Prefs(ctx).car3d)
         assertTrue(Profiles.classified("car_3d")); assertFalse(Profiles.isPersonal("car_3d"))
-        page { _, stage -> assertNull(stage.car3d); assertTrue(stage.pictureShown); assertEquals(View.VISIBLE, stage.car.visibility) }
-    }
-
-    @Test fun `on, the 3D car takes the picture's place and gives it back`() {
-        Prefs(ctx).car3d = true
-        VehicleActivity.motionReader = { Triple(1, 30f, 4500) }
-        page { a, stage ->
-            val v = stage.car3d!!; val floor = find(a.window.decorView, FloorOverlay::class.java)!!
-            assertFalse("waited for", stage.pictureShown); assertEquals(View.INVISIBLE, stage.car.visibility)
-            shows(v, true); pass(600)
-            for (hidden in listOf(stage.car, stage.lights, stage.motion, floor)) assertEquals(View.INVISIBLE, hidden.visibility)
-            assertEquals("the labels are the page's own", 1f, stage.front.view.alpha, 0f)
-            assertTrue("it follows the car", v.shot(0).braking)
-            assertFalse("the picture's own stands still", stage.motion.turning || stage.motion.shownBrake)
-            // Turned, the tyres' labels are no longer under its wheels
-            v.turn(200f, 0f); assertEquals(0f, stage.front.view.alpha, 0f); v.straighten(); assertEquals(1f, stage.front.view.alpha, 0f)
-            // Something over the page: its surface would be above it
-            a.covered(true); assertEquals(View.INVISIBLE, v.visibility); assertTrue(stage.pictureShown)
-            a.covered(false); assertEquals(View.VISIBLE, v.visibility)
-            stage.use3d(false)
-            assertNull(stage.car3d); assertTrue(stage.pictureShown); assertNull(find(stage, Car3dView::class.java))
-            for (back in listOf(stage.car, stage.lights, stage.motion, floor)) assertEquals(View.VISIBLE, back.visibility)
-            pass(600); assertTrue("alive again", stage.motion.turning && stage.motion.shownBrake)
-        }
-    }
-
-    @Test fun `never drawn, the picture is there`() {
-        Prefs(ctx).car3d = true
-        page { _, stage ->
-            assertNotNull(stage.car3d); assertFalse(stage.pictureShown)
-            pass(3_000)
-            assertTrue("the picture after a while", stage.pictureShown); assertEquals(View.VISIBLE, stage.car.visibility)
-            shows(stage.car3d!!, true); assertFalse("late, but there", stage.pictureShown)
-        }
-    }
-
-    @Test fun `while the page is away nothing is waited for, nor the picture set going`() {
-        Prefs(ctx).car3d = true
-        val c = Robolectric.buildActivity(VehicleActivity::class.java).setup()
-        try {
-            lay(c.get().window.decorView); pass(50)
-            val stage = stageOf(c.get()); shows(stage.car3d!!, true); assertFalse(stage.pictureShown)
-            // Its surface goes with the page
-            c.pause().stop(); shows(stage.car3d!!, false)
-            pass(10_000); assertFalse("the picture stays still", stage.pictureShown || stage.motion.turning)
-            c.start().resume(); pass(100); assertFalse("the 3D car first", stage.pictureShown)
-            pass(3_000); assertTrue("the picture if it is late", stage.pictureShown)
-        } finally { c.pause().stop().destroy() }
-    }
-
-    @Test fun `it cannot be drawn here, the picture is there at once`() {
-        Prefs(ctx).car3d = true
-        page { a, stage ->
-            val v = stage.car3d!!; assertFalse(stage.pictureShown)
-            Car3dView::class.java.getDeclaredMethod("giveUp").apply { isAccessible = true }.invoke(v)
-            assertTrue(stage.pictureShown && v.failed); assertEquals(View.VISIBLE, stage.car.visibility); assertEquals(View.GONE, v.visibility)
-            // And for good: not tried again under it
-            a.covered(true); a.covered(false); assertEquals(View.GONE, v.visibility); assertTrue(stage.pictureShown)
-        }
     }
 
     @Test fun `turned on in the settings, it is there on the way back to the page`() {
         val c = Robolectric.buildActivity(VehicleActivity::class.java).setup()
         try {
-            pass(50); assertNull(stageOf(c.get()).car3d)
+            pass(50); assertNull(c.get().hero)
             c.pause().stop(); Prefs(ctx).car3d = true
-            c.start().resume(); pass(50); assertNotNull(stageOf(c.get()).car3d)
-        } finally { c.pause().stop().destroy() }
+            c.start().resume(); pass(50); assertNotNull(c.get().hero)
+        } finally { runCatching { c.pause().stop().destroy() } }
     }
 }

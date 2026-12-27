@@ -321,7 +321,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
         val right = hazard || lit && signal != CarMotion.Signal.LEFT
         val connected = plug?.takeIf { it.connected == true }
         val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
-            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1)
+            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, look.paint)
         return Car3dShot(width.toFloat(), height.toFloat(), camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat()),
             Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
             connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },

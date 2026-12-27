@@ -63,9 +63,6 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
     private var mapLayout = false
     private var themeSig = 0
     private var simple: SimpleHome? = null
-    /** MG4 Hero: a home without cards, like the Simple one ([simpleMode] is true for both). */
-    private var hero: app.mg4dash.ui.HeroHome? = null
-    private var builtStyle = 0
     private val handler = Handler(Looper.getMainLooper())
 
     /** Closed at once in maintenance mode (19/11): nothing of home runs then. */
@@ -101,23 +98,6 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
             }
         }
         followTheme()
-        builtStyle = prefs.homeStyle
-        if (prefs.homeStyle == Prefs.STYLE_HERO) {
-            simpleMode = true
-            builtVertical = Dock.vertical(this)
-            builtRight = Dock.rightSide(this)
-            builtShortcuts = prefs.shortcutsMenu
-            builtHideTitles = prefs.hideTitles
-            builtHeating = CarBridge.heatingKey(this)
-            builtConnections = prefs.connectionIcons
-            val hh = app.mg4dash.ui.HeroHome(this)
-            hero = hh
-            setContentView(hh.root)
-            hh.start()
-            warmUpStockLauncherIfNeeded()
-            if (savedInstanceState == null) app.mg4dash.sound.SoundTrigger.onBootOrAppStart(this)
-            return
-        }
         if (prefs.homeStyle == 1) {
             // Simple home: same HOME activity, other content
             simpleMode = true
@@ -1068,7 +1048,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         // #196: SAIC home just replaced, MG4Dash still to confirm as the home
         app.mg4dash.system.HomeConfirm.show(this)
         // Home layout changed in the settings: rebuild the screen
-        if (prefs.homeStyle != builtStyle && (simpleMode || prefs.homeStyle == 1 || prefs.homeStyle == Prefs.STYLE_HERO) || (!simpleMode && HomeSlots.layoutOf(prefs) != slotLayout) || Dock.vertical(this) != builtVertical || (builtVertical && Dock.rightSide(this) != builtRight) || prefs.shortcutsMenu != builtShortcuts || prefs.hideTitles != builtHideTitles ||
+        if ((prefs.homeStyle == 1) != simpleMode || (!simpleMode && HomeSlots.layoutOf(prefs) != slotLayout) || Dock.vertical(this) != builtVertical || (builtVertical && Dock.rightSide(this) != builtRight) || prefs.shortcutsMenu != builtShortcuts || prefs.hideTitles != builtHideTitles ||
             CarBridge.heatingKey(this) != builtHeating || (!simpleMode && cardPower != builtCardPower) || (!simpleMode && prefs.cardsOff != builtCardsOff) ||
             (!simpleMode && (prefs.powerVa != builtPowerVa || prefs.xpower != builtXpower)) ||
             prefs.connectionIcons != builtConnections ||
@@ -1077,7 +1057,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         mapAppCn?.let { if (!mapAppInstalled(it)) refreshMap() }
         app.mg4dash.ui.UpdatePrompt.maybeShow(this)
         app.mg4dash.ui.DataAlert.attach(this)
-        if (simpleMode) { simple?.onResume(); hero?.onResume(); Fullscreen.apply(this); return }
+        if (simpleMode) { simple?.onResume(); Fullscreen.apply(this); return }
         mapCard.onResume()
         if (isShown(Card.WEB) || webDetached) webCard?.show()
         if (isShown(Card.SHORTCUTS)) renderShortcuts()
@@ -2142,7 +2122,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
     internal fun panelOver(): Boolean {
         val content = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return false
         // The Simple home has no card binding (25/11: every touch with a menu open crashed it)
-        val home: View? = if (simpleMode) simple?.root ?: hero?.root else b.root
+        val home: View? = if (simpleMode) simple?.root else b.root
         for (i in content.childCount - 1 downTo 0) {
             val v = content.getChildAt(i)
             if (v === home) return false

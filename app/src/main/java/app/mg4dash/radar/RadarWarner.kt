@@ -19,7 +19,7 @@ object RadarWarner {
     /** The Speed cameras card is in a place of the home shown (the Simple home has no places). */
     internal fun placed(prefs: Prefs): Boolean {
         val off = HomeSlots.switchedOff(prefs)
-        return prefs.homeStyle != 1 && prefs.homeStyle != app.mg4dash.system.Prefs.STYLE_HERO && HomeSlots.Card.RADAR !in off &&
+        return prefs.homeStyle != 1 && HomeSlots.Card.RADAR !in off &&
             HomeSlots.load(prefs, HomeSlots.layoutOf(prefs), off).slotOf(HomeSlots.Card.RADAR) != null
     }
 

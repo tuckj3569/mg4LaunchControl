@@ -80,7 +80,7 @@ object Themes {
      * mode: Android's night mode (driven by the car) or PMS_SYSTEM_DAY_NIGHT_MODE (3 = night,
      * found on the car: goes to 3 when the lights come on).
      */
-    fun isLight(context: Context): Boolean = when (Prefs(context).themeMode) {
+    fun isLight(context: Context): Boolean = if ((context as? PageActivity)?.alwaysDark == true) false else when (Prefs(context).themeMode) {
         1 -> false
         2 -> true
         else -> !isNight(context)
@@ -213,7 +213,7 @@ object Themes {
     /** Signature of the current theme: used to know if a screen must redraw. */
     fun signature(context: Context): Int = Prefs(context).let {
         // Every part distinct (24 colours each since 24/11: no sum that two choices could share)
-        listOf(it.themeBackground, it.themeAccent, it.softStyle, isLight(context), it.verticalDock, it.panelFade, it.panelNone, it.wideBar, it.homeStyle == 1, it.homeStyle == Prefs.STYLE_HERO, it.homeStyle == Prefs.STYLE_BIG,
+        listOf(it.themeBackground, it.themeAccent, it.softStyle, isLight(context), it.verticalDock, it.panelFade, it.panelNone, it.wideBar, it.homeStyle == 1, it.homeStyle == Prefs.STYLE_BIG,
             // The home pictures and the cards' opacity over them (images-fond)
             it.raw.getString("bg_home_dark", ""), it.raw.getString("bg_home_light", ""), it.raw.getInt("bg_opacity", 50),
             // A profile switch rebuilds the open screens even when both profiles have the same theme
@@ -402,7 +402,7 @@ object Themes {
      */
     fun published(context: Context): String {
         val p = Prefs(context)
-        return "${p.themeBackground},${p.themeAccent},${if (publishedLight(context)) 1 else 0},${if (Dock.vertical(context)) 1 else 0},0," +
+        return "${p.themeBackground},${p.themeAccent},${if (publishedLight(context.applicationContext ?: context)) 1 else 0},${if (Dock.vertical(context)) 1 else 0},0," +
             "${if (Dock.wide(context)) 1 else 0},${if (Dock.rightSide(context)) 1 else 0},${if (p.radioDashAm) 1 else 0}," +
             // 9th: MG's fog light button hidden by the shortcuts menu (Radio Dash's left bar then takes the full height)
             "${if (app.mg4dash.system.FogOverlay.hides(context)) 1 else 0}," +

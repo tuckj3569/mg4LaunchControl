@@ -30,12 +30,12 @@ internal class Car3dShot(
     /**
      * [road] how far the road has run under the car (metres) and [roadAlpha] how much of it shows; [power] -1 (regenerating) to 1
      * (all of it drawn) and [phase] how far its stream has gone (turns); the lamps' light on the floor; [soc] 0 to 1 with [mode] 0 none,
-     * 1 charging, 2 V2L.
+     * 1 charging, 2 V2L; [paint] the car's colour, thrown back by the floor.
      */
     class FloorFx(
         val road: Float = 0f, val roadAlpha: Float = 0f, val power: Float = 0f, val phase: Float = 0f,
         val head: Boolean = false, val tail: Float = 0f, val left: Boolean = false, val right: Boolean = false,
-        val soc: Float = 0f, val mode: Int = 0,
+        val soc: Float = 0f, val mode: Int = 0, val paint: FloatArray? = null,
     )
 
     /** The climate running: [warm] or cool. */
@@ -319,6 +319,7 @@ internal class Car3dScene(private val model: Car3dModel) {
         stage.set("uPower", f.power, f.phase)
         stage.set("uLamps", if (f.head) 1f else 0f, f.tail, if (f.left) 1f else 0f, if (f.right) 1f else 0f)
         stage.set("uBar", f.soc, f.mode.toFloat(), f.phase)
+        f.paint.let { if (it == null) stage.set("uPaint", 0f, 0f, 0f) else stage.set("uPaint", sqrt(it[0]), sqrt(it[1]), sqrt(it[2])) }
         square()
     }
 
@@ -329,7 +330,7 @@ internal class Car3dScene(private val model: Car3dModel) {
         val d = s.camera.looks(); val across = floatArrayOf(sin(s.camera.yaw), 0f, cos(s.camera.yaw)); val up = Car3dCamera.cross(across, d)
         halo.set("uAt", 0f, 1.12f, .05f)
         halo.set("uAcross", across[0] * .95f, across[1] * .95f, across[2] * .95f); halo.set("uUp", up[0] * .42f, up[1] * .42f, up[2] * .42f)
-        if (c.warm) halo.set("uGlow", .34f, .18f, .04f) else halo.set("uGlow", .05f, .22f, .34f)
+        if (c.warm) halo.set("uGlow", .16f, .08f, .02f) else halo.set("uGlow", .02f, .09f, .14f)
         square()
     }
 
@@ -461,6 +462,8 @@ internal class Car3dScene(private val model: Car3dModel) {
                 float fill = max(dot(n, vec3(-0.50, 0.33, -0.80)), 0.0);
                 float glint = max(dot(r, vec3(0.30, 0.66, 0.69)), 0.0); glint *= glint; glint *= glint; glint *= glint;
                 float lit = 0.06 + 0.19 * (0.5 + 0.5 * n.y) + 0.52 * key + 0.24 * fill;
+                // In the studio the light comes from above and the front: the sides fall off into the dark
+                if (uCoat > 0.0) lit *= 0.42 + 0.50 * key + 0.30 * max(n.y, 0.0);
                 vec3 c = base * lit * (1.0 - 0.25 * metal) + base * metal * (1.1 * room + 0.9 * glint);
                 vec3 back = vec3(0.93, 0.97, 1.0) * room * shine;
                 if (uCoat > 0.0) back += vec3(glint * glint * gloss * uCoat);
@@ -521,12 +524,13 @@ internal class Car3dScene(private val model: Car3dModel) {
             precision mediump float;
             #endif
             varying vec2 vP;
-            uniform float uHalf; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar;
+            uniform float uHalf; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform vec3 uPaint;
             float band(float v, float at, float wide) { return 1.0 - smoothstep(wide * 0.4, wide, abs(v - at)); }
             void main() {
                 float x = vP.x * uHalf; float z = -vP.y * uHalf; float ax = abs(x);
                 float fade = 1.0 - smoothstep(0.55, 1.0, length(vP));
-                vec3 c = vec3(0.0);
+                float off = length(vec2(max(ax - 0.8, 0.0) / 1.5, max(abs(z) - 1.9, 0.0) / 1.3));
+                vec3 c = (uPaint * 0.085 + vec3(0.035, 0.04, 0.045)) * exp(-off * off * 2.2);
                 if (uRoad.y > 0.0) {
                     float dash = step(0.45, fract((z + uRoad.x) / 1.6));
                     float lanes = band(ax, 2.1, 0.05) * dash + 0.35 * band(ax, 3.6, 0.04);
@@ -545,13 +549,13 @@ internal class Car3dScene(private val model: Car3dModel) {
                     c += vec3(0.12, 0.85, 0.48) * area * t * t * min(1.0, -p * 2.0) * 0.8;
                 }
                 if (uLamps.x > 0.0 && z > 2.0) {
-                    float wide = 0.28 + (z - 2.0) * 0.22;
+                    float wide = 0.55 + (z - 2.0) * 0.45;
                     float beam = band(ax, 0.66, wide) * exp(-(z - 2.0) * 0.55) * smoothstep(2.0, 2.5, z);
-                    c += vec3(0.55, 0.52, 0.42) * beam;
+                    c += vec3(0.20, 0.20, 0.18) * beam;
                 }
                 if (uLamps.y > 0.0 && z < -2.0) {
-                    float pool = exp(-(-z - 2.0) * 1.5) * (1.0 - smoothstep(0.5, 1.2, ax)) * smoothstep(2.0, 2.3, -z);
-                    c += vec3(0.75, 0.05, 0.04) * pool * uLamps.y;
+                    float pool = exp(-(-z - 2.0) * 1.8) * exp(-ax * ax * 0.9) * smoothstep(1.8, 2.5, -z);
+                    c += vec3(0.50, 0.03, 0.03) * pool * uLamps.y;
                 }
                 float side = x > 0.0 ? uLamps.z : uLamps.w;
                 if (side > 0.0) c += vec3(0.60, 0.34, 0.03) * band(ax, 1.25, 0.55) * (band(z, 2.0, 0.9) + band(z, -2.0, 0.9));

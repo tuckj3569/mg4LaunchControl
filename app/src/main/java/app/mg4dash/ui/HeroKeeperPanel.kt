@@ -21,14 +21,13 @@ import app.mg4dash.pages.ClimateActivity
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.TrueSocStore
 
-/**
- * The parked side's panel: keep climate on, over the climate or the charge (a swipe up or down, or their names; a plug put in
- * brings the charge).
- */
-class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
+/** Three pages of the 3D Vehicle page's card: keep climate on, the climate, the charge. */
+class HeroKeeperPanel(private val a: AppCompatActivity) {
     private val kit = Kit(a)
     private val prefs = Prefs(a)
-    val view = SwipeBox(a, vertical = false, horizontal = true) { onSwipe() }
+    val keeper = kit.column()
+    val climate = kit.column()
+    val charging = FrameLayout(a)
 
     // ── Keep climate on ──
 
@@ -53,7 +52,7 @@ class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
     private val seatL = HeroGlass.chip(kit, a, "") { CarBridge.stepSeatHeat(true) }
     private val seatR = HeroGlass.chip(kit, a, "") { CarBridge.stepSeatHeat(false) }
     private val wheel = HeroGlass.chip(kit, a, a.getString(R.string.hero_wheel)) { CarBridge.toggleWheelHeat() }
-    private val climate = kit.column()
+    private val heating = row(seatL, wheel, seatR)
 
     // ── Charge ──
 
@@ -62,48 +61,25 @@ class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
     private val limit = kit.text("", 26f).apply { gravity = Gravity.CENTER }
     private val limitRow = kit.row()
     private val charge = HeroGlass.chip(kit, a, "", 26f) { ChargeButton.press(CarBridge.state.value) }
-    private val gunLock = HeroGlass.chip(kit, a, a.getString(R.string.hero_gun_lock), 24f) { CarBridge.toggleChargeLock() }
     private val rest = kit.column()
     private val liveHolder = FrameLayout(a)
-    private val charging = FrameLayout(a)
 
-    private val pager = SwipeBox(a, vertical = true, horizontal = false) { showCharge(!chargeShown) }
-    private val climateName = HeroGlass.chip(kit, a, a.getString(R.string.hero_climate), 20f) { showCharge(false) }
-    private val chargeName = HeroGlass.chip(kit, a, a.getString(R.string.hero_charge), 20f) { showCharge(true) }
-    internal var chargeShown = false
-        private set
-    private var plugged = false
     private var state = VehicleState()
 
     init {
-        val column = kit.column()
-
-        val keeper = kit.column().apply { background = HeroGlass.of(a); setPadding(kit.dp(18), kit.dp(14), kit.dp(18), kit.dp(14)) }
-        keeper.addView(kit.title(a.getString(R.string.hero_keeper)))
-        keeper.addView(keeperState, kit.lp(-1, -2, t = 4))
+        keeper.addView(keeperState, kit.lp(-1, -2))
         idle.addView(kit.row().also { row ->
             row.addView(keepNow, kit.lp(0, -1, 1f))
             row.addView(HeroGlass.chip(kit, a, a.getString(R.string.hero_schedule), 22f) { ClimateHoldPanel.show(a) }, kit.lp(-2, -1, l = 10))
         }, kit.lp(-1, 0, 1f))
-        idle.addView(kit.row().also { row -> pills.forEachIndexed { i, p -> row.addView(p, kit.lp(0, -1, 1f, l = if (i > 0) 8 else 0)) } }, kit.lp(-1, kit.dp(52), t = 8))
+        idle.addView(kit.row().also { row -> pills.forEachIndexed { i, p -> row.addView(p, kit.lp(0, -1, 1f, l = if (i > 0) 8 else 0)) } }, kit.lp(-1, 0, .6f, t = 12))
         active.addView(HeroGlass.chip(kit, a, a.getString(R.string.hero_open), 28f) { ClimateHold.show(a) }, kit.lp(0, kit.dp(72), 1f))
-        active.addView(HeroGlass.chip(kit, a, a.getString(R.string.stop_btn), 28f) { ClimateHold.stop("MG4 Hero") }, kit.lp(0, kit.dp(72), 1f, l = 10))
-        keeper.addView(idle, kit.lp(-1, 0, 1f, t = 8))
-        keeper.addView(active, kit.lp(-1, 0, 1f, t = 8))
-        column.addView(keeper, kit.lp(-1, 0, .38f))
-
-        val comfort = kit.column().apply { background = HeroGlass.of(a); setPadding(kit.dp(18), kit.dp(12), kit.dp(18), kit.dp(14)) }
-        comfort.addView(kit.row().also { it.addView(climateName, kit.lp(0, kit.dp(44), 1f)); it.addView(chargeName, kit.lp(0, kit.dp(44), 1f, l = 8)) }, kit.lp(-1, -2))
+        active.addView(HeroGlass.chip(kit, a, a.getString(R.string.stop_btn), 28f) { ClimateHold.stop("vehicle page") }, kit.lp(0, kit.dp(72), 1f, l = 10))
+        keeper.addView(idle, kit.lp(-1, 0, 1f, t = 16))
+        keeper.addView(active, kit.lp(-1, 0, 1f, t = 16))
         buildClimate()
         buildCharge()
-        pager.addView(climate, FrameLayout.LayoutParams(-1, -1))
-        pager.addView(charging, FrameLayout.LayoutParams(-1, -1))
-        comfort.addView(pager, kit.lp(-1, 0, 1f, t = 10))
-        column.addView(comfort, kit.lp(-1, 0, .62f, t = 12))
-
-        view.addView(column, FrameLayout.LayoutParams(-1, -1))
         paintPills()
-        showCharge(false)
         keeper(ClimateHold.status.value)
         render(CarBridge.state.value)
     }
@@ -116,7 +92,7 @@ class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
         climate.addView(stepper, kit.lp(-1, 0, 1.2f))
         climate.addView(row(power, ac, auto, defrost), kit.lp(-1, 0, .8f, t = 10))
         climate.addView(fan, kit.lp(-1, kit.dp(34), t = 10))
-        climate.addView(row(seatL, wheel, seatR), kit.lp(-1, 0, .8f, t = 10))
+        climate.addView(heating, kit.lp(-1, 0, .8f, t = 10))
     }
 
     private fun row(vararg views: View) = kit.row().also { row -> views.forEachIndexed { i, v -> row.addView(v, kit.lp(0, -1, 1f, l = if (i > 0) 8 else 0)) } }
@@ -128,7 +104,7 @@ class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
         limitRow.addView(HeroGlass.chip(kit, a, "+", 36f) { stepLimit(10) }, kit.lp(kit.dp(88), kit.dp(60)))
         rest.addView(limitRow, kit.lp(-1, -2, t = 6))
         rest.addView(charge, kit.lp(-1, 0, 1f, t = 10))
-        rest.addView(row(gunLock, HeroGlass.chip(kit, a, a.getString(R.string.hero_charge_page), 24f) { a.startActivity(Intent(a, ChargeActivity::class.java)) }), kit.lp(-1, 0, 1f, t = 8))
+        rest.addView(HeroGlass.chip(kit, a, a.getString(R.string.hero_charge_page), 24f) { a.startActivity(Intent(a, ChargeActivity::class.java)) }, kit.lp(-1, 0, 1f, t = 10))
         charging.addView(rest, FrameLayout.LayoutParams(-1, -1))
         charging.addView(liveHolder, FrameLayout.LayoutParams(-1, -1))
         liveHolder.visibility = View.GONE
@@ -143,14 +119,6 @@ class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
         val now = ChargeLimit.shown(a, null)
         ChargeLimit.set(a, (if (now > 0) now else 80) + by)
         render(state)
-    }
-
-    fun showCharge(on: Boolean) {
-        chargeShown = on
-        climate.visibility = if (on) View.GONE else View.VISIBLE
-        charging.visibility = if (on) View.VISIBLE else View.GONE
-        HeroGlass.light(a, climateName, !on)
-        HeroGlass.light(a, chargeName, on)
     }
 
     private fun paintPills() { pills.forEachIndexed { i, p -> HeroGlass.light(a, p, durations[i].first == minutes) } }
@@ -185,11 +153,9 @@ class HeroKeeperPanel(private val a: AppCompatActivity, onSwipe: () -> Unit) {
             HeroGlass.light(a, chip, (level ?: 0) > 0)
         }
         wheel.visibility = if (wheelThere) View.VISIBLE else View.GONE
+        heating.visibility = if (seats || wheelThere) View.VISIBLE else View.GONE
         HeroGlass.light(a, wheel, (s.wheelHeat ?: 0) > 0)
 
-        // A plug put in brings the charge; taken out, the climate
-        val now = VehicleState.isPlugged(s.chargeStatus)
-        if (now != plugged) { plugged = now; showCharge(now) }
         val flowing = session != null && prefs.chargeHistory && ChargeLog.flowing(session, s)
         if (flowing) {
             if (live.parent == null) liveHolder.addView(live, FrameLayout.LayoutParams(-1, -1))

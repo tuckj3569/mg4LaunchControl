@@ -1,7 +1,6 @@
 package app.mg4dash.ui
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.GestureDetector
@@ -10,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import app.mg4dash.pages.VehicleActivity
 import app.mg4dash.showroom.Car3dCamera
 import app.mg4dash.showroom.Car3dScene
 import app.mg4dash.showroom.Car3dShot
@@ -19,26 +17,19 @@ import app.mg4dash.showroom.CarLook
 import app.mg4dash.showroom.CarMotion
 import app.mg4dash.showroom.CarStage
 import app.mg4dash.showroom.PlugState
-import app.mg4dash.showroom.StyleWindow
 
 /**
- * MG4 Hero's whole screen behind everything else: the 3D car on a surface of its own behind the window, and the car's picture
+ * The 3D Vehicle page's whole screen behind everything else: the 3D car on a surface of its own behind the window, and the car's picture
  * ([CarStage]) in the same place when that cannot be drawn or takes more than [WAIT_3D_MS].
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class HeroStage(private val a: AppCompatActivity) : FrameLayout(a) {
-    private val kit = Kit(a)
-    private val look = CarLook(a)
-    private val light = Themes.isLight(a)
+class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: CarLook, private val style: () -> Unit) : FrameLayout(a) {
     internal val car3d = Car3dView(a, onTop = false)
     /** Over the 3D car until it shows: the studio's colour, and the car's picture once that one is late. */
     internal val fallback = FrameLayout(a)
     internal val picture = CarStage(a, kit, look) { style() }
     /** The finger on the car: over its half of the screen only. */
     internal val touch = View(a)
-
-    /** The car was touched or let go: what is laid over it goes and comes back. */
-    internal var onDrag: (Boolean) -> Unit = {}
 
     private var side = HeroSide.DRIVE
     private var zoneLeft = 0
@@ -50,7 +41,7 @@ class HeroStage(private val a: AppCompatActivity) : FrameLayout(a) {
 
     init {
         fallback.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(opaque(glow()), opaque(base())))
+            intArrayOf(Color.BLACK or GLOW, Color.BLACK or BASE))
         picture.pictureOnly()
         picture.visibility = View.INVISIBLE
         addView(car3d, LayoutParams(-1, -1))
@@ -58,56 +49,41 @@ class HeroStage(private val a: AppCompatActivity) : FrameLayout(a) {
         addView(fallback, LayoutParams(-1, -1))
         addView(touch, LayoutParams(0, -1))
         car3d.onShowing = { choose() }
-        car3d.backdrop = Car3dShot.Backdrop(base(), glow())
+        car3d.backdrop = Car3dShot.Backdrop(BASE, GLOW)
         touch.setOnTouchListener(object : OnTouchListener {
             private val gestures = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
-                    if (!car3d.straighten()) a.startActivity(Intent(a, VehicleActivity::class.java))
+                    // Turned by hand: back; else its other side
+                    if (!car3d.straighten()) face(if (side == HeroSide.DRIVE) HeroSide.KEEPER else HeroSide.DRIVE)
                     return true
                 }
                 override fun onScroll(from: MotionEvent?, to: MotionEvent, dx: Float, dy: Float): Boolean {
                     if (!car3d.showing) return false
-                    onDrag(true)
                     car3d.turn(-dx, -dy)
                     return true
                 }
                 override fun onLongPress(e: MotionEvent) { touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); style() }
             })
             override fun onTouch(v: View, e: MotionEvent): Boolean {
-                if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) onDrag(false)
                 return gestures.onTouchEvent(e)
             }
         })
         repaint()
     }
 
-    private fun base() = if (light) 0xD9DEE6 else 0x05070B
-    private fun glow() = if (light) 0xF6F8FB else 0x1A2332
-    private fun opaque(rgb: Int) = rgb or Color.BLACK
-
-    /** The studio's light takes a little of [accent]. */
-    internal fun tone(accent: Int) {
-        val part = if (light) .06f else .10f
-        fun mix(shift: Int) = ((glow() shr shift and 255) * (1 - part) + (accent shr shift and 255) * part).toInt() shl shift
-        val to = mix(16) or mix(8) or mix(0)
-        if (car3d.backdrop?.glow != to) car3d.backdrop = Car3dShot.Backdrop(base(), to)
-    }
-
-    private fun style() = StyleWindow.show(a, look) { repaint() }
-
     /** Paint, roof and version as now chosen. */
     internal fun repaint() {
         picture.refresh()
-        car3d.paint(look, light)
+        car3d.paint(look, false)
     }
 
-    /**
-     * The car's half: [left] and [width] across, [bottom] left free under it (a bar over the floor). [animate] glides the car there,
-     * turning it to this [to] side's view.
-     */
-    internal fun place(to: HeroSide, left: Int, width: Int, bottom: Int, animate: Boolean) {
-        side = to; zoneLeft = left; zoneWidth = width; bottomRoom = bottom
+    /** The car turned to show this side. */
+    internal fun face(to: HeroSide) { side = to; aim(true) }
+
+    /** The car's room: [left] and [width] across, [bottom] left free under it (the bar, over the floor). */
+    internal fun place(left: Int, width: Int, bottom: Int, animate: Boolean) {
+        zoneLeft = left; zoneWidth = width; bottomRoom = bottom
         (touch.layoutParams as LayoutParams).let { if (it.width != width || it.leftMargin != left) { it.width = width; it.leftMargin = left; touch.layoutParams = it } }
         (picture.layoutParams as LayoutParams).let { if (it.width != width) { it.width = width; it.leftMargin = 0; picture.layoutParams = it } }
         picture.animate().cancel()
@@ -117,8 +93,8 @@ class HeroStage(private val a: AppCompatActivity) : FrameLayout(a) {
 
     private fun camera(w: Float, h: Float): Car3dCamera {
         val cx = zoneLeft + zoneWidth / 2f; val room = h - bottomRoom
-        val cy = room * .56f
-        return if (side == HeroSide.DRIVE) Car3dCamera.heroDrive(cx, cy, zoneWidth * .94f, room) else Car3dCamera.heroKeeper(cx, cy, zoneWidth * .94f, room)
+        val cy = room * .54f
+        return if (side == HeroSide.DRIVE) Car3dCamera.heroFront(cx, cy, zoneWidth * .94f, room) else Car3dCamera.heroRear(cx, cy, zoneWidth * .94f, room)
     }
 
     private fun aim(animate: Boolean) {
@@ -155,12 +131,15 @@ class HeroStage(private val a: AppCompatActivity) : FrameLayout(a) {
         if (picture.visibility == View.VISIBLE && !car3d.showing) picture.follow(speedKmh, reverse, signal, braking)
     }
 
-    internal fun lit(on: Boolean) { car3d.lightsOn = on; picture.lit(on) }
-    internal fun windows(now: List<Float?>) { car3d.windows(now); picture.windows(now) }
-    internal fun plugged(state: PlugState) { if (state.connected != null) car3d.plug(state); picture.plugged(state) }
+    internal fun lit(on: Boolean) { car3d.lightsOn = on; picture.lights.lightsOn = on }
+    internal fun windows(now: List<Float?>) { car3d.windows(now); picture.car.showWindows(now[0], now[2]) }
+    internal fun plugged(state: PlugState) { if (state.connected != null) car3d.plug(state); picture.plug.update(state) }
     internal fun still() { car3d.still(); picture.still() }
 
     internal companion object {
+        /** The studio, darkest away from the car. */
+        private const val BASE = 0x05080B
+        private const val GLOW = 0x1D262D
         const val WAIT_3D_MS = 2_500L
         const val GLIDE_MS = 420L
     }

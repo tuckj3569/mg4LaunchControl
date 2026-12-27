@@ -52,10 +52,10 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
     private val set = GaugeSet(prefs)
     private val k = Kit(a)
     /** The page under the small one; null in the settings. */
-    private val page = (a as? VehicleActivity)?.simpleView
+    private val page = (a as? VehicleActivity)?.gaugeHost
     private val roomy = a !is VehicleActivity
     /** Whether the Vehicle page has a Tyres tab for them: the cluster only otherwise. */
-    private val sided = page != null || prefs.simpleLayout(prefs.vehicleLayout)
+    private val sided = page != null || prefs.car3d || prefs.simpleLayout(prefs.vehicleLayout)
     private val pictures = GaugePictures(a)
     private val narrow = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
     private val stage = FrameLayout(a)
@@ -83,7 +83,6 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         a.findViewById<ViewGroup>(android.R.id.content).addView(this, LayoutParams(-1, -1))
         (a as ComponentActivity).onBackPressedDispatcher.addCallback(a, back)
         page?.preview(true) { render() }
-        (a as? VehicleActivity)?.covered(true)
         refresh()
     }
 
@@ -93,7 +92,6 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         back.remove()
         a.intent.removeExtra(EXTRA)
         page?.preview(false)
-        (a as? VehicleActivity)?.covered(false)
         (parent as ViewGroup).removeView(this)
         (a as? SettingsActivity)?.refreshSummaries()
     }

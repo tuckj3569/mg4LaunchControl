@@ -31,6 +31,9 @@ abstract class PageActivity : AppCompatActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
         edgeSwipe.onTouch(ev, window.decorView.width) { super.dispatchTouchEvent(it) } || super.dispatchTouchEvent(ev)
 
+    /** Dark whatever the theme: a page over a dark picture of its own. A getter, read before the page's own fields are set. */
+    internal open val alwaysDark: Boolean get() = false
+
     protected lateinit var kit: Kit
     protected lateinit var header: LinearLayout
     protected lateinit var body: LinearLayout

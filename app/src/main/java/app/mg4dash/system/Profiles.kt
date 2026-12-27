@@ -55,7 +55,7 @@ object Profiles {
     )
 
     /** The settings that follow the profile, by family. */
-    val PERSONAL_PREFIXES = listOf("gauge_", "hero_", "slots_", "slot_now_", "conn_slot_", "wc_", "sc_", "fav_phone_", "radar_snd_", "radar_vol_", "radar_rep_",
+    val PERSONAL_PREFIXES = listOf("gauge_", "slots_", "slot_now_", "conn_slot_", "wc_", "sc_", "fav_phone_", "radar_snd_", "radar_vol_", "radar_rep_",
         // The smart brightness's learnt curves (one per light / dark look)
         "bright_curve_",
         // The cards switched off (Settings › Home › Cards offered)

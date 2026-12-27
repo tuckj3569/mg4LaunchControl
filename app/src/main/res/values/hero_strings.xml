@@ -1,10 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MG4 Hero, a build for one car: English only, outside i18n/strings.psv -->
+<!-- The 3D Vehicle page, a build for one car: English only, outside i18n/strings.psv -->
 <resources>
-    <string name="st_style_hero" translatable="false">MG4 Hero</string>
-    <string name="hero_flip" translatable="false">Drive ⇄ Keeper</string>
+    <string name="hero_vehicle" translatable="false">Vehicle</string>
+    <string name="hero_media" translatable="false">Media &amp; trip</string>
+    <string name="hero_status" translatable="false">STATUS</string>
+    <string name="hero_drive" translatable="false">Drive</string>
+    <string name="hero_aids" translatable="false">Driver aids</string>
+    <string name="hero_range" translatable="false">Range &amp; trips</string>
+    <string name="hero_tyres" translatable="false">Tyres &amp; system</string>
     <string name="hero_ready" translatable="false">READY</string>
-    <string name="hero_keeper" translatable="false">KEEPER</string>
+    <string name="hero_ok" translatable="false">OK</string>
+    <string name="hero_silent" translatable="false">Nothing playing</string>
+    <string name="hero_play" translatable="false">Play or pause</string>
+    <string name="hero_doors" translatable="false">Doors</string>
+    <string name="hero_locked" translatable="false">Locked</string>
+    <string name="hero_unlocked" translatable="false">Unlocked</string>
+    <string name="hero_unlock_ask" translatable="false">Tap to unlock</string>
+    <string name="hero_windows" translatable="false">Windows</string>
+    <string name="hero_windows_open" translatable="false">Close windows</string>
+    <string name="hero_windows_stop" translatable="false">Stop windows</string>
+    <string name="hero_vent" translatable="false">Vent</string>
+    <string name="hero_vent_ask" translatable="false">Tap to vent</string>
+    <string name="hero_plug" translatable="false">Charge plug</string>
+    <string name="hero_plug_locked" translatable="false">Plug locked</string>
+    <string name="hero_plug_unlocked" translatable="false">Plug unlocked</string>
+    <string name="hero_plug_ask" translatable="false">Tap to unlock</string>
+    <string name="hero_paint" translatable="false">Paint</string>
+    <string name="hero_keeper" translatable="false">Keep climate</string>
     <string name="hero_keep_now" translatable="false">Keep now</string>
     <string name="hero_schedule" translatable="false">Schedule…</string>
     <string name="hero_30m" translatable="false">30 min</string>
@@ -27,13 +49,5 @@
     <string name="hero_seat" translatable="false">Seat %1$d</string>
     <string name="hero_wheel" translatable="false">Wheel</string>
     <string name="hero_limit" translatable="false">Limit %1$d %%</string>
-    <string name="hero_gun_lock" translatable="false">Lock plug</string>
-    <string name="hero_gun_unlock" translatable="false">Unlock plug</string>
     <string name="hero_charge_page" translatable="false">Details</string>
-    <string name="hero_play" translatable="false">Play or pause</string>
-    <string name="hero_lock" translatable="false">Lock</string>
-    <string name="hero_unlock" translatable="false">Unlock</string>
-    <string name="hero_vent" translatable="false">Vent windows</string>
-    <string name="hero_close_windows" translatable="false">Close windows</string>
-    <string name="hero_again" translatable="false">%1$s: tap again</string>
 </resources>

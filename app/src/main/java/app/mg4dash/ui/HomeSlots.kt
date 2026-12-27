@@ -266,8 +266,8 @@ object HomeSlots {
      * Simple); each style keeps its layout and cards.
      */
     fun toggleBig(prefs: Prefs) {
-        if (prefs.homeStyle == Prefs.STYLE_BIG) { prefs.homeStyle = prefs.styleBeforeBig.takeIf { it == 1 || it == Prefs.STYLE_HERO } ?: 0; return }
-        prefs.styleBeforeBig = prefs.homeStyle.takeIf { it == 1 || it == Prefs.STYLE_HERO } ?: 0
+        if (prefs.homeStyle == Prefs.STYLE_BIG) { prefs.homeStyle = if (prefs.styleBeforeBig == 1) 1 else 0; return }
+        prefs.styleBeforeBig = if (prefs.homeStyle == 1) 1 else 0
         prefs.homeStyle = Prefs.STYLE_BIG
     }
 

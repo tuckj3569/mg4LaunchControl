@@ -101,13 +101,13 @@ internal data class Car3dCamera(
             return Car3dCamera(yaw, p, 9f, min(2 * min(cx, w - cx) / (LENGTH + 2 * ROOM), h / tall), cx, h * .53f)
         }
 
-        // ── MG4 Hero's two views: the car in the [room] pixels wide about ([cx], [cy]), in a view [h] high ──
+        // ── The 3D Vehicle page's two views: the car in the [room] pixels wide about ([cx], [cy]), in a view [h] high ──
 
-        /** Front right, low, the nose towards the panel on the right. */
-        fun heroDrive(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_DRIVE_YAW, -7.5f, cx, cy, room, h)
+        /** Front left, low, the nose towards the card. */
+        fun heroFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_FRONT_YAW, -7.5f, cx, cy, room, h)
 
-        /** Rear left, the charge port towards the driver, the nose towards the panel on the left. */
-        fun heroKeeper(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_KEEPER_YAW, -10.5f, cx, cy, room, h)
+        /** Rear left, with the charge port, the nose towards the card as well. */
+        fun heroRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_REAR_YAW, -10.5f, cx, cy, room, h)
 
         private fun hero(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float): Car3dCamera {
             val yaw = Math.toRadians(yawDeg.toDouble()).toFloat(); val p = Math.toRadians(pitchDeg.toDouble()).toFloat()
@@ -116,9 +116,9 @@ internal data class Car3dCamera(
             return Car3dCamera(yaw, p, HERO_DISTANCE, min(room / (along + 2 * ROOM), h * .92f / tall), cx, cy)
         }
 
-        /** Turned from the drive view to the keeper view it goes past the nose and down the left side (176°, the short way). */
-        const val HERO_DRIVE_YAW = 38f
-        const val HERO_KEEPER_YAW = 214f
+        /** From one to the other along its left side. */
+        const val HERO_FRONT_YAW = 130f
+        const val HERO_REAR_YAW = 214f
         private const val HERO_DISTANCE = 8.4f
 
         /** The car, and the room left round it, metres. */

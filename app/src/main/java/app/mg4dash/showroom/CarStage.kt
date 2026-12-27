@@ -114,97 +114,13 @@ class CarStage(context: Context, private val kit: Kit, private val look: CarLook
         }
     }
 
-    // ── The car in 3D instead of its picture (Settings › Car, off by default) ──
-
-    private var three: Car3dView? = null
-    /** The 3D car, when chosen. */
-    internal val car3d: Car3dView? get() = three
-    /** The picture is the one seen: always without the 3D car, and until or unless that one can be drawn. */
-    internal var pictureShown = true
-        private set
-    /** The car is turned by hand: what is drawn on the page for the picture's two views no longer goes with it. */
-    internal val turned: Boolean get() = !pictureShown && three?.turned == true
-    /** [pictureShown] or [turned] changed. */
-    internal var onCar: (() -> Unit)? = null
-    /** Something of the same window is over the car: its surface, above the whole window, goes meanwhile. */
-    internal var covered = false
-        set(v) { if (field != v) { field = v; three?.let { if (!it.failed) it.visibility = if (v) View.INVISIBLE else View.VISIBLE }; choose() } }
-    /** The page is not on the screen, or the screen is off: there is no surface then, and the 3D car is not waited for. */
-    internal var away = false
-        set(v) { if (field != v) { field = v; waitedFor = false; if (three != null) choose() } }
-    private var plugNow: PlugState? = null
-    private val waited = Runnable { waitedFor = true; choose() }
-    private var waitedFor = false
-
-    internal fun use3d(on: Boolean) {
-        if (on == (three != null)) return
-        if (on) {
-            val v = Car3dView(context)
-            v.onShowing = { if (it) { removeCallbacks(waited); waitedFor = false }; choose() }
-            v.onTurned = ::choose
-            v.lightsOn = lights.lightsOn
-            v.visibility = if (covered) View.INVISIBLE else View.VISIBLE
-            three = v
-            addView(v, indexOfChild(motion) + 1, LayoutParams(-1, -1))
-            plugNow?.let(v::plug)
-        } else { three?.let { it.onShowing = null; it.onTurned = null; removeView(it) }; three = null; removeCallbacks(waited); waitedFor = false }
-        if (width > 0) place()
-        choose()
-    }
-
-    /** The picture or the 3D car. Nothing for a moment while the 3D one is made ready, then the picture if it is late. */
-    private fun choose() {
-        val v = three
-        val picture = v == null || v.failed || covered || (!v.showing && waitedFor)
-        removeCallbacks(waited)
-        if (v != null && !v.showing && !picture && !away) postDelayed(waited, WAIT_3D_MS)
-        if (picture != pictureShown) {
-            pictureShown = picture
-            for (layer in listOf(car, lights, motion)) layer.visibility = if (picture) View.VISIBLE else View.INVISIBLE
-            // Whichever is not seen stands still, and costs nothing
-            if (picture) { v?.still(); plugNow?.let(plug::update) } else { motion.stop(); plug.stop() }
-        }
-        labels()
-        onCar?.invoke()
-    }
-
-    /** The tyres' labels and the title with the car; the tyres' only where its wheels are. */
-    private fun labels(a: Float = car.appear()) {
-        val seen = if (pictureShown) a else if (three?.showing == true) 1f else 0f
-        head.alpha = seen
-        for (l in listOf(front, rear)) l.view.alpha = if (turned) 0f else seen
-    }
-
-    /** What the car does, for the one that is seen. */
-    internal fun follow(speedKmh: Float?, reverse: Boolean, signal: CarMotion.Signal, braking: Boolean) {
-        if (pictureShown) { motion.setBrake(braking); motion.setSignal(signal); motion.setMotion(speedKmh, reverse) }
-        else three?.follow(speedKmh, reverse, signal, braking)
-    }
-
-    internal fun still() { motion.stop(); three?.still() }
-    internal fun lit(on: Boolean) { lights.lightsOn = on; three?.lightsOn = on }
-    /** The windows' opening, front left, front right, rear left, rear right; the picture has the left ones only. */
-    internal fun windows(now: List<Float?>) { car.showWindows(now[0], now[2]); three?.windows(now) }
-
-    internal fun plugged(state: PlugState) {
-        if (state.connected != null) plugNow = state
-        if (pictureShown) plug.update(state)
-        plugNow?.let { three?.plug(it) }
-    }
+    /** What the car does, as last read. */
+    internal fun follow(speedKmh: Float?, reverse: Boolean, signal: CarMotion.Signal, braking: Boolean) { motion.setBrake(braking); motion.setSignal(signal); motion.setMotion(speedKmh, reverse) }
+    internal fun still() = motion.stop()
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = car.box.contains(e.x, e.y)
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            // Turned by hand: back to the view it was turned from
-            if (!pictureShown && three?.straighten() == true) return true
-            look.threeQuarter = !look.threeQuarter; refresh(); return true
-        }
-        override fun onScroll(from: MotionEvent?, to: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (pictureShown) return false
-            parent?.requestDisallowInterceptTouchEvent(true)
-            three?.turn(-dx, -dy)
-            return true
-        }
+        override fun onSingleTapUp(e: MotionEvent): Boolean { look.threeQuarter = !look.threeQuarter; refresh(); return true }
         override fun onLongPress(e: MotionEvent) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); onStyle() }
     })
 
@@ -215,7 +131,7 @@ class CarStage(context: Context, private val kit: Kit, private val look: CarLook
         addView(motion, LayoutParams(-1, -1))
         car.onPainted = { motion.pictureChanged(); plug.pictureChanged() }
         // The tyre labels with the car, never before it (07/12): hidden while it is painted, appearing with it
-        car.onAppear = ::labels
+        car.onAppear = { a -> front.view.alpha = a; rear.view.alpha = a; head.alpha = a }
         front.view.alpha = 0f; rear.view.alpha = 0f; head.alpha = 0f
         head.addView(title); head.addView(name, kit.lp(-2, -2, t = 5))
         addView(head, LayoutParams(-1, -2))
@@ -251,7 +167,6 @@ class CarStage(context: Context, private val kit: Kit, private val look: CarLook
         title.text = "MG4 ${look.version.label}".caps(context)
         name.text = look.name(context)
         requestLayout(); place()
-        three?.paint(look, car.light)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -308,7 +223,6 @@ class CarStage(context: Context, private val kit: Kit, private val look: CarLook
         car.box.set(cx, top, cx + cw, top + cw * m.h / m.w)
         lights.box.set(car.box); lights.threeQuarter = q; lights.invalidate()
         motion.box.set(car.box); motion.threeQuarter = q; motion.invalidate()
-        three?.place(q, car.box.left, car.box.top, cw, w / 2 - shift)
         val fx = cx + pt("front", "c", 0) * k
         val rx = minOf(w - 104f * s, cx + pt("rear", "c", 0) * k)
         val gF = top + pt("front", "ground", 1) * k
@@ -324,10 +238,5 @@ class CarStage(context: Context, private val kit: Kit, private val look: CarLook
         front.place(fx, gF + labelOffset)
         rear.place(rx, gR + labelOffset)
         car.invalidate()
-    }
-
-    private companion object {
-        /** The 3D car is on the screen well before this; if not, the picture. */
-        const val WAIT_3D_MS = 2_500L
     }
 }

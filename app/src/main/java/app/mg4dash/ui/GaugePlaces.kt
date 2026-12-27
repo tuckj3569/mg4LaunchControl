@@ -4,10 +4,7 @@ import app.mg4dash.system.Prefs
 import app.mg4dash.ui.DriftGaugeThemes.ResolvedTheme
 
 /** Where gauges can be: after the tyres, on their tab of the Vehicle page, or on the 7" cluster. [key] starts what is saved for it: never renamed. */
-enum class GaugePlace(val key: String) { TYRES("gauge_other_"), CLUSTER("cluster_"), HERO("hero_");
-    /** The places chosen in the gauges' settings: MG4 Hero's gauge is part of that home, not one of them. */
-    companion object { val chosen = listOf(TYRES, CLUSTER) }
-}
+enum class GaugePlace(val key: String) { TYRES("gauge_other_"), CLUSTER("cluster_") }
 
 /** The gauges chosen and their look, one choice for every place; a place is only on or off, and stays on the gauge it was left on. */
 class GaugeSet(internal val prefs: Prefs) {
@@ -15,20 +12,20 @@ class GaugeSet(internal val prefs: Prefs) {
 
     /** The gauges to go through, in their own order; never none. */
     var gauges: List<Gauge>
-        get() = (raw.getString(SET, null)?.split(',')?.mapNotNull(Gauge::of) ?: GaugePlace.chosen.mapNotNull(::before)).distinct().sorted().ifEmpty { listOf(Gauge.ARC) }
+        get() = (raw.getString(SET, null)?.split(',')?.mapNotNull(Gauge::of) ?: GaugePlace.entries.mapNotNull(::before)).distinct().sorted().ifEmpty { listOf(Gauge.ARC) }
         set(v) { if (v.isNotEmpty()) raw.edit().putString(SET, v.distinct().sorted().joinToString(",") { it.id }).apply() }
 
     /** Where they are; nowhere: the gauges are off, and come back with [turn] where they were. */
     var places: Set<GaugePlace>
-        get() = GaugePlace.chosen.filter { spot(it).on }.toSet()
+        get() = GaugePlace.entries.filter { spot(it).on }.toSet()
         set(v) {
             if (v.isEmpty()) places.let { was -> if (was.isNotEmpty()) raw.edit().putString(WERE, was.joinToString(",") { it.name }).apply() }
-            for (p in GaugePlace.chosen) if (spot(p).on != p in v) spot(p).on = p in v
+            for (p in GaugePlace.entries) if (spot(p).on != p in v) spot(p).on = p in v
         }
 
     /** All of them on, where they were the last time (everywhere the first time), or off. */
     fun turn(on: Boolean) {
-        places = if (!on) emptySet() else places.ifEmpty { raw.getString(WERE, null)?.split(',')?.mapNotNull { n -> GaugePlace.entries.firstOrNull { it.name == n } }?.toSet()?.ifEmpty { null } ?: GaugePlace.chosen.toSet() }
+        places = if (!on) emptySet() else places.ifEmpty { raw.getString(WERE, null)?.split(',')?.mapNotNull { n -> GaugePlace.entries.firstOrNull { it.name == n } }?.toSet()?.ifEmpty { null } ?: GaugePlace.entries.toSet() }
     }
 
     var look: GaugeLook
@@ -40,10 +37,10 @@ class GaugeSet(internal val prefs: Prefs) {
     /** Everything about the gauges, to come back to. */
     data class Saved(val places: Set<GaugePlace>, val gauges: List<Gauge>, val shown: List<Gauge?>, val look: GaugeLook)
     var all: Saved
-        get() = Saved(places, gauges, GaugePlace.chosen.map { spot(it).left }, look)
+        get() = Saved(places, gauges, GaugePlace.entries.map { spot(it).left }, look)
         set(v) {
             places = v.places; gauges = v.gauges; look = v.look
-            GaugePlace.chosen.forEachIndexed { i, p -> spot(p).now = v.shown[i] }
+            GaugePlace.entries.forEachIndexed { i, p -> spot(p).now = v.shown[i] }
         }
 
     /** What an earlier version had in [p]: it stays there, the big dial and what is no longer there as the first one. */
@@ -69,23 +66,20 @@ class GaugeSpot(val set: GaugeSet, val place: GaugePlace) {
     private val prefs get() = set.prefs
     private val cluster get() = place == GaugePlace.CLUSTER
 
-    /** MG4 Hero's has every gauge and is never off: it is not one of the places chosen in the gauges' settings. */
-    private val hero get() = place == GaugePlace.HERO
-
     /** The cluster's is the shortcut menu's too. */
     var on: Boolean
-        get() = if (hero) true else if (cluster) prefs.clusterNavTakeover else prefs.raw.getBoolean(place.key + "on", set.before(place) != null)
-        set(v) { if (hero) return; if (cluster) prefs.clusterNavTakeover = v else { prefs.raw.edit().putBoolean(place.key + "on", v).apply(); if (v) onTyres = false } }
+        get() = if (cluster) prefs.clusterNavTakeover else prefs.raw.getBoolean(place.key + "on", set.before(place) != null)
+        set(v) { if (cluster) prefs.clusterNavTakeover = v else { prefs.raw.edit().putBoolean(place.key + "on", v).apply(); if (v) onTyres = false } }
 
-    val gauges: List<Gauge> get() = if (hero) Gauge.entries.toList() else if (on) set.gauges else emptyList()
+    val gauges: List<Gauge> get() = if (on) set.gauges else emptyList()
 
     /** The gauge it was left on, if it is still one of them. */
-    internal val left: Gauge? get() = (Gauge.of(prefs.raw.getString(place.key + "now", null)) ?: set.before(place))?.takeIf { it in if (hero) Gauge.entries else set.gauges }
+    internal val left: Gauge? get() = (Gauge.of(prefs.raw.getString(place.key + "now", null)) ?: set.before(place))?.takeIf { it in set.gauges }
 
     /** The gauge shown: the last one that was. */
     var now: Gauge?
-        get() = if (on) left ?: gauges.first() else null
-        set(v) { prefs.raw.edit().putString(place.key + "now", v?.id).apply(); if (!cluster && !hero) onTyres = false }
+        get() = if (on) left ?: set.gauges.first() else null
+        set(v) { prefs.raw.edit().putString(place.key + "now", v?.id).apply(); if (!cluster) onTyres = false }
 
     /** The tyres' tab was left on the tyres themselves, not on a gauge. */
     var onTyres: Boolean
@@ -102,4 +96,14 @@ class GaugeSpot(val set: GaugeSet, val place: GaugePlace) {
     fun theme(driveMode: Int?, gauge: Gauge = now ?: Gauge.ARC): ResolvedTheme = set.look.theme(gauge, driveMode)
 
     private companion object { const val ON_TYRES = "gauge_on_tyres" }
+}
+
+/** A page the gauges are on, as their settings over it need it. */
+internal interface GaugeHost {
+    /** Where those settings open. */
+    val middle: android.view.View
+    /** They are [on]: the gauges in sight, in a made-up drive; [flicked] when a swipe changed one. */
+    fun preview(on: Boolean, flicked: () -> Unit = {})
+    /** The gauges as chosen now. */
+    fun refreshGauges()
 }

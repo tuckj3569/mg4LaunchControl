@@ -285,7 +285,7 @@ internal class ProfileManager(private val a: Activity, private val switched: () 
         Windows.pick(a, a.getString(R.string.pf_owner, p.name), actions.map(::label)) { i ->
             dialog.dismiss()
             Profiles.displayDashboard(a, p.id)
-            if (i == 0 && Prefs(a).homeStyle != 1 && Prefs(a).homeStyle != Prefs.STYLE_HERO) {
+            if (i == 0 && Prefs(a).homeStyle != 1) {
                 a.startActivity(Intent(a, MainActivity::class.java).putExtra(CardsEditor.EXTRA_EDIT, true)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 a.finish()

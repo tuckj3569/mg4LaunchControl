@@ -54,19 +54,22 @@ class VehicleActivity : PageActivity() {
 
     /** Laid out to the screen's size: not enlarged in Grand affichage (28/11). */
     override val enlargedWhenBig: Boolean get() = false
-    override fun simpleLayout(prefs: app.mg4dash.system.Prefs) = prefs.simpleLayout(prefs.vehicleLayout)
+    /** With the 3D car the page is one of its own ([HeroVehicle]), whatever the layout chosen, and always dark. */
+    override fun simpleLayout(prefs: app.mg4dash.system.Prefs) = !prefs.car3d && prefs.simpleLayout(prefs.vehicleLayout)
+    override val alwaysDark: Boolean get() = app.mg4dash.system.Prefs(this).car3d
     override val pageTitle get() = getString(R.string.title_vehicle)
     /** No text smaller than the drive modes' names (04/12). */
     override val minTextSp: Float get() = app.mg4dash.ui.MinText.PAGE_SP
     override val page = app.mg4dash.ui.Dock.Page.VEHICLE
 
     internal var simpleView: SimpleVehicle? = null
+    internal var hero: HeroVehicle? = null
+        private set
+    /** The layout the gauges are on, if it has them. */
+    internal val gaugeHost: app.mg4dash.ui.GaugeHost? get() = simpleView ?: hero
     /** The page's middle, where the gauges' settings open. */
-    internal val middle: View get() = simpleView?.middle ?: stage
+    internal val middle: View get() = gaugeHost?.middle ?: stage
     internal var doorToggleForTest: ((Boolean?) -> Unit)? = null
-
-    /** The gauges' popup is over the page, in the same window: nothing of the car over it. */
-    internal fun covered(on: Boolean) { if (::stage.isInitialized) stage.covered = on }
 
     internal fun toggleDoors(locked: Boolean?) {
         doorToggleForTest?.let { it(locked); return }
@@ -126,14 +129,49 @@ class VehicleActivity : PageActivity() {
         val dark = !app.mg4dash.ui.Themes.isLight(this)
         sk = ShowroomKit(this, kit, cardAlpha = if (dark) 0xBF else 0xF2, tileAlpha = if (dark) 0xBF else 0xF7)
         look = CarLook(this)
+        if (app.mg4dash.system.Prefs(this).car3d) buildHero() else buildUsual()
+        stage.refresh()
+        watchVehicle()
+        app.mg4dash.ui.GaugePopup.attach(this)
+    }
+
+    /** The 3D car and its card: the pages of the usual columns, without their frames, after its own. */
+    private fun buildHero() {
+        stateTiles()
+        val style = { StyleWindow.show(this, look) { hero?.stage?.repaint() } }
+        val scene = app.mg4dash.ui.HeroStage(this, kit, look, style)
+        stage = scene.picture
+        header.visibility = View.GONE
+        fun bare(vararg parts: View) = kit.column().apply {
+            parts.forEachIndexed { i, p ->
+                if (p is LinearLayout && p.orientation == LinearLayout.VERTICAL) { p.background = null; p.setPadding(0, 0, 0, 0) }
+                addView(p, kit.lp(-1, -2, t = if (i > 0) 18 else 0))
+            }
+        }
+        aidTiles()
+        // Their whole names: two, one and two to a row
+        val aids = kit.column()
+        listOf(listOf(cruise, lane), listOf(aeb), listOf(tsr, udw)).forEachIndexed { n, tiles ->
+            val row = kit.row()
+            tiles.forEachIndexed { i, t -> t.view.gravity = android.view.Gravity.CENTER_VERTICAL; row.addView(t.view, kit.lp(0, -1, 1f, l = if (i > 0) 10 else 0)) }
+            aids.addView(row, kit.lp(-1, 0, 1f, t = if (n > 0) 10 else 0))
+        }
+        val mg4Control = if (!mg4ControlInstalled(this)) null else app.mg4dash.ui.HeroGlass.chip(kit, this, getString(R.string.vh_mg4control)) { Apps.open(this, Apps.MG4_CONTROL, "MG4 Control") }.apply { minHeight = kit.dp(52) }
+        hero = HeroVehicle(this, scene, style, listOf(
+            HeroVehicle.Page(R.drawable.ic_sc_mode, R.string.hero_drive, bare(driveCard(), regenCard())),
+            HeroVehicle.Page(R.drawable.ic_sc_adas, R.string.hero_aids, aids),
+            // The odometer and the temperature are on the media's page
+            HeroVehicle.Page(R.drawable.ic_battery, R.string.hero_range, bare(rangeCard(), todayCard(), tilePairs(speed to charge).first())),
+            HeroVehicle.Page(R.drawable.ic_settings, R.string.hero_tyres, bare(*listOfNotNull(unitCard(), mg4Control).toTypedArray())),
+        )).also { it.mount(body) }
+        for (t in listOf(steering, brake, cruise, lane, aeb, tsr, udw, speed, charge)) t.view.background = app.mg4dash.ui.HeroGlass.tile(this, false)
+    }
+
+    private fun buildUsual() {
         stage = CarStage(this, kit, look) { StyleWindow.show(this, look) { stage.refresh() } }
         if (simple) {
             simpleView = SimpleVehicle(this, stage, modes) { StyleWindow.show(this, look) { stage.refresh() } }.also { it.mount(body) }
         } else buildFull()
-        stage.use3d(app.mg4dash.system.Prefs(this).car3d)
-        stage.refresh()
-        watchVehicle()
-        app.mg4dash.ui.GaugePopup.attach(this)
     }
 
     private fun buildFull() {
@@ -171,23 +209,16 @@ class VehicleActivity : PageActivity() {
         stage.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> beamOverlay.post { beamOverlay.refresh(); floor.invalidate() } }
         // The pool of light with the car, never before it (07/12)
         stage.car.followers.add(beamOverlay)
-        // The 3D car has its own floor; the pool of light goes with it in the picture's two views
-        stage.onCar = {
-            floor.visibility = if (stage.pictureShown) View.VISIBLE else View.INVISIBLE
-            beamOverlay.visibility = if (stage.turned) View.INVISIBLE else View.VISIBLE
-        }
     }
 
     private fun watchVehicle() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 launch {
-                    stage.away = false
-                    // Changed in the settings meanwhile
-                    val car3d = app.mg4dash.system.Prefs(this@VehicleActivity).car3d
-                    if (car3d != (stage.car3d != null)) { stage.use3d(car3d); stage.refresh() }
+                    // Changed in the settings meanwhile: another page altogether
+                    if (app.mg4dash.system.Prefs(this@VehicleActivity).car3d != (hero != null)) { recreate(); return@launch }
                     simpleView?.shown(true)
-                    try { kotlinx.coroutines.awaitCancellation() } finally { simpleView?.shown(false); stage.away = true }
+                    try { kotlinx.coroutines.awaitCancellation() } finally { simpleView?.shown(false) }
                 }
                 launch { while (true) { refreshTires(); renderTrips(); kotlinx.coroutines.delay(5_000) } }
                 // The car alive as on the home's card (#182, the owner 07/12): indicators, stop lights, wheels; its option is the card's
@@ -196,31 +227,33 @@ class VehicleActivity : PageActivity() {
                     try {
                         while (true) {
                             val on = motionOn(this@VehicleActivity)
-                            if (!on) { stage.still(); braking = false }
+                            if (!on) { still(); braking = false }
                             else {
                                 val (turn, speedNow, pedal) = motionReader()
                                 braking = app.mg4dash.showroom.CarMotion.brakeOf(pedal, braking)
-                                stage.follow(speedNow, gearNow == app.mg4dash.cards.CarCard.GEAR_R, app.mg4dash.showroom.CarMotion.signalOf(turn), braking)
+                                val reverse = gearNow == app.mg4dash.cards.CarCard.GEAR_R; val signal = app.mg4dash.showroom.CarMotion.signalOf(turn)
+                                hero?.stage?.follow(speedNow, reverse, signal, braking) ?: stage.follow(speedNow, reverse, signal, braking)
                             }
                             kotlinx.coroutines.delay(app.mg4dash.cards.CarCard.MOTION_MS)
                         }
-                    } finally { stage.still() }
+                    } finally { still() }
                 }
                 // The gear and the lights (27/11), read off the main thread
                 launch {
                     while (true) {
                         val (gear, lightsOn) = withContext(Dispatchers.IO) { readGear() to readLights() }
                         gearNow = gear
-                        stage.lit(lightsOn)
-                        if (!simple) { stage.showGear(gear); beamOverlay.refresh() }
+                        hero?.stage?.lit(lightsOn) ?: run { stage.lights.lightsOn = lightsOn }
+                        if (!simple && hero == null) { stage.showGear(gear); beamOverlay.refresh() }
                         val (windows, locked) = withContext(Dispatchers.IO) { readOpenings() }
                         val available = app.mg4dash.BuildConfig.MOCK || app.mg4dash.car.CarWindows.available
                         if (simple) simpleView?.openings(gear, windows, locked, available)
+                        else if (hero != null) hero?.openings(gear, windows, locked, available)
                         else {
                             openings.windows = windows; openings.locked = locked; openings.moving = app.mg4dash.car.CarWindows.moving
                             openings.windowsShown = available
                         }
-                        stage.windows(windows)
+                        hero?.stage?.windows(windows) ?: stage.car.showWindows(windows[0], windows[2])
                         kotlinx.coroutines.delay(GEAR_POLL_MS)
                     }
                 }
@@ -237,6 +270,8 @@ class VehicleActivity : PageActivity() {
             }
         }
     }
+
+    private fun still() { hero?.stage?.still() ?: stage.still() }
 
     /** The windows (FL FR RL RR) and the doors' lock. */
     private fun readOpenings(): Pair<List<Float?>, Boolean?> = if (app.mg4dash.BuildConfig.MOCK) MOCK_WINDOWS to MOCK_LOCKED
@@ -260,9 +295,9 @@ class VehicleActivity : PageActivity() {
 
     /**
      * With the bottom dock the columns are about 100 dp shorter: the left one is made compact (smaller tiles, no
-     * "adjustable in mode" line), else the driving assistance tiles lost their value (#141).
+     * "adjustable in mode" line), else the driving assistance tiles lost their value (#141). So are the 3D page's.
      */
-    private val tight by lazy { !app.mg4dash.ui.Dock.vertical(this) }
+    private val tight by lazy { alwaysDark || !app.mg4dash.ui.Dock.vertical(this) }
 
     /** A tile of the left column, compact when [tight]. */
     private fun leftTile(title: Int, onClick: () -> Unit) = sk.Tile(compact = true).apply {
@@ -275,6 +310,16 @@ class VehicleActivity : PageActivity() {
     // ── Left: driving, set from here ──
     private fun left(): LinearLayout {
         val col = kit.column()
+        col.addView(driveCard(), kit.lp(-1, -2))
+        col.addView(regenCard(), kit.lp(-1, -2, t = if (tight) 8 else 10))
+        col.addView(sk.label(getString(R.string.vh_adas)), kit.lp(-1, -2, l = 4, t = if (tight) 8 else 12))
+        val (first, second) = aidGrids()
+        col.addView(first, kit.lp(-1, 0, 1f, t = if (tight) 6 else 8))
+        col.addView(second, kit.lp(-1, 0, 1f, t = if (tight) 6 else 10))
+        return col
+    }
+
+    private fun driveCard(): LinearLayout {
         val drive = sk.card()
         drive.addView(sk.label(getString(R.string.vh_drive_mode)))
         val (seg, show) = sk.segments(modes.map { getString(it.second) }) { i -> CarBridge.setDriveMode(modes[i].first) }
@@ -286,8 +331,10 @@ class VehicleActivity : PageActivity() {
         customRow.addView(steering.view, kit.lp(0, -2, 1f, r = 5))
         customRow.addView(brake.view, kit.lp(0, -2, 1f, l = 5))
         drive.addView(customRow, kit.lp(-1, -2, t = if (tight) 6 else 10))
-        col.addView(drive, kit.lp(-1, -2))
+        return drive
+    }
 
+    private fun regenCard(): LinearLayout {
         val regen = sk.card()
         val head = kit.row()
         // Its letters a little closer than the other titles: the long names ("Récupération d'énergie") keep a gap before the value
@@ -317,27 +364,31 @@ class VehicleActivity : PageActivity() {
         }
         savingRow = sRow
         regen.addView(sRow, kit.lp(-1, -2))
-        col.addView(regen, kit.lp(-1, -2, t = if (tight) 8 else 10))
+        return regen
+    }
 
-        col.addView(sk.label(getString(R.string.vh_adas)), kit.lp(-1, -2, l = 4, t = if (tight) 8 else 12))
-        val grid = kit.row().apply { isBaselineAligned = false }
+    private fun aidTiles() {
         // #231: off, ACC, TJA in turn, where the car gives it
         cruise = leftTile(R.string.vh_cruise) { last.cruiseMode?.let { app.mg4dash.system.AidSwitch.set(this, app.mg4dash.system.AidSwitch.Aid.CRUISE, app.mg4dash.car.CruiseMode.next(it), say = false) } }
         lane = leftTile(R.string.vh_lane) { nextLane() }
         aeb = leftTile(R.string.vh_aeb) { nextAeb() }
         cruise.view.visibility = View.GONE // until the car gives its mode
+        // Sign recognition and drowsiness warning, under them (27/11)
+        tsr = leftTile(R.string.vh_tsr) { last.tsr?.let { CarBridge.setTsr(it != 1) } }
+        udw = leftTile(R.string.vh_udw) { last.udw?.let { CarBridge.setUdw(it != 1) } }
+    }
+
+    /** The driving aids, on two rows. */
+    private fun aidGrids(): Pair<LinearLayout, LinearLayout> {
+        aidTiles()
+        val grid = kit.row().apply { isBaselineAligned = false }
         grid.addView(cruise.view, kit.lp(0, -1, 1f, r = 8))
         grid.addView(lane.view, kit.lp(0, -1, 1f, r = 4))
         grid.addView(aeb.view, kit.lp(0, -1, 1f, l = 4))
-        col.addView(grid, kit.lp(-1, 0, 1f, t = if (tight) 6 else 8))
-        // Sign recognition and drowsiness warning, under them (27/11)
         val grid2 = kit.row().apply { isBaselineAligned = false }
-        tsr = leftTile(R.string.vh_tsr) { last.tsr?.let { CarBridge.setTsr(it != 1) } }
-        udw = leftTile(R.string.vh_udw) { last.udw?.let { CarBridge.setUdw(it != 1) } }
         grid2.addView(tsr.view, kit.lp(0, -1, 1f, r = 5))
         grid2.addView(udw.view, kit.lp(0, -1, 1f, l = 5))
-        col.addView(grid2, kit.lp(-1, 0, 1f, t = if (tight) 6 else 10))
-        return col
+        return grid to grid2
     }
 
     private var threeAids = false
@@ -348,7 +399,7 @@ class VehicleActivity : PageActivity() {
      */
     private fun aidRow(three: Boolean) {
         cruise.view.visibility = if (three) View.VISIBLE else View.GONE
-        if (three == threeAids) return
+        if (three == threeAids || hero != null) return
         threeAids = three
         val off = getString(R.string.st_off); val alert = getString(R.string.alert); val pad = kit.dp(if (three) 8 else 12)
         val m = app.mg4dash.car.CruiseMode
@@ -397,8 +448,18 @@ class VehicleActivity : PageActivity() {
     // ── Right: the car's state ──
     private fun right(): LinearLayout {
         val col = kit.column()
-        // With the bottom dock: tighter cards, so the head unit's line keeps its room (texts of 20 sp at least)
-        val padV = if (tight) 10 else 16
+        col.addView(rangeCard(), kit.lp(-1, -2))
+        col.addView(todayCard(), kit.lp(-1, -2, t = if (tight) 6 else 10))
+        stateTiles()
+        tilePairs(odo to speed, outside to charge).forEachIndexed { i, row -> col.addView(row, kit.lp(-1, -2, t = if (tight) 6 else if (i == 0) 10 else 8)) }
+        col.addView(unitCard(), kit.lp(-1, 0, 1f, t = if (tight) 6 else 10))
+        return col
+    }
+
+    /** With the bottom dock: tighter cards, so the head unit's line keeps its room (texts of 20 sp at least). */
+    private val padV get() = if (tight) 10 else 16
+
+    private fun rangeCard(): LinearLayout {
         val r = sk.card(padV = padV)
         r.addView(sk.label(getString(R.string.vh_range)))
         val big = kit.row().apply { gravity = android.view.Gravity.BOTTOM }
@@ -414,8 +475,10 @@ class VehicleActivity : PageActivity() {
         cons = kit.text("—", 19f)
         cr.addView(cons)
         r.addView(cr, kit.lp(-1, -2, t = 10))
-        col.addView(r, kit.lp(-1, -2))
+        return r
+    }
 
+    private fun todayCard(): LinearLayout {
         val today = sk.card(padV = padV).apply { setOnClickListener { startActivity(android.content.Intent(this@VehicleActivity, TripsActivity::class.java)) } }
         val th = kit.row()
         th.addView(sk.label(getString(R.string.tr_today)), kit.lp(0, -2, 1f))
@@ -431,8 +494,10 @@ class VehicleActivity : PageActivity() {
         app.mg4dash.ui.FitText.apply(todayLast, 20f, app.mg4dash.ui.MinText.PAGE_SP, lines = 2); todayLast.gravity = android.view.Gravity.END
         todayCount.gravity = android.view.Gravity.END
         today.addView(tr, kit.lp(-1, -2, t = 6))
-        col.addView(today, kit.lp(-1, -2, t = if (tight) 6 else 10))
+        return today
+    }
 
+    private fun stateTiles() {
         odo = sk.Tile(true).apply { title.text = getString(R.string.vh_odometer) }
         speed = sk.Tile(true).apply { title.text = getString(R.string.vh_speed) }
         outside = sk.Tile(true).apply { title.text = getString(R.string.vh_outside) }
@@ -440,12 +505,16 @@ class VehicleActivity : PageActivity() {
         charge = sk.Tile(true).apply { title.text = getString(R.string.vh_charge); app.mg4dash.ui.FitText.apply(value, 22f, app.mg4dash.ui.MinText.PAGE_SP, lines = 2) }
         // With the bottom dock the column is shorter: a little smaller there, the head unit's two lines still shown
         if (tight) listOf(odo, speed, outside, charge).forEach { app.mg4dash.ui.FitText.apply(it.title, 15f, 12f); it.view.setPadding(kit.dp(14), kit.dp(6), kit.dp(14), kit.dp(6)) }
-        listOf(odo to speed, outside to charge).forEachIndexed { i, (a, b) ->
-            val row = kit.row().apply { isBaselineAligned = false }
-            row.addView(a.view, kit.lp(0, -2, 1f, r = 5)); row.addView(b.view, kit.lp(0, -2, 1f, l = 5))
-            col.addView(row, kit.lp(-1, -2, t = if (tight) 6 else if (i == 0) 10 else 8))
-        }
+    }
 
+    private fun tilePairs(vararg pairs: Pair<ShowroomKit.Tile, ShowroomKit.Tile>) = pairs.map { (a, b) ->
+        kit.row().apply {
+            isBaselineAligned = false
+            addView(a.view, kit.lp(0, -2, 1f, r = 5)); addView(b.view, kit.lp(0, -2, 1f, l = 5))
+        }
+    }
+
+    private fun unitCard(): LinearLayout {
         val unit = sk.card(padV = if (tight) 8 else 12).apply { setOnClickListener { app.mg4dash.ui.ProcessDialog.show(this@VehicleActivity) } }
         val uh = kit.row()
         uh.addView(sk.label(getString(R.string.vh_head_unit)), kit.lp(0, -2, 1f))
@@ -458,8 +527,7 @@ class VehicleActivity : PageActivity() {
             listOf(cpu.first, ram.first).forEach { (it.parent as View).visibility = View.GONE }
             unitLine = kit.text("—", 20f, R.color.text_sub).also { unit.addView(it, kit.lp(-1, -2, t = 4)) }
         }
-        col.addView(unit, kit.lp(-1, 0, 1f, t = if (tight) 6 else 10))
-        return col
+        return unit
     }
 
     private fun bar(parent: LinearLayout, label: String): Pair<TextView, android.widget.ProgressBar> {
@@ -500,6 +568,7 @@ class VehicleActivity : PageActivity() {
                 simpleView?.tyre(i, p, temp?.takeIf { it in -40..150 }, TyreStatus.from(pressure, state))
                 return@forEachIndexed
             }
+            hero?.let { it.tyre(i, p, temp?.takeIf { t -> t in -40..150 }, TyreStatus.from(pressure, state)); return@forEachIndexed }
             val side = getString(if (i % 2 == 0) R.string.sr_left else R.string.sr_right)
             val sub = temp?.takeIf { it in -40..150 }?.let { "$side $it °C" } ?: side
             (if (i < 2) stage.front else stage.rear).set(i % 2 == 0, p, sub, TyreStatus.from(pressure, state))
@@ -508,7 +577,8 @@ class VehicleActivity : PageActivity() {
 
     override fun render(s: VehicleState) {
         last = s
-        stage.plugged(PlugState.from(s))
+        PlugState.from(s).let { hero?.stage?.plugged(it) ?: stage.plug.update(it) }
+        hero?.render(s)
         simpleView?.let { it.render(s); return }
         showMode(modes.indexOfFirst { it.first == s.driveMode }.takeIf { it >= 0 })
         val custom = s.driveMode == 7
