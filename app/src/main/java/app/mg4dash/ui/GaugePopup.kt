@@ -83,6 +83,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         a.findViewById<ViewGroup>(android.R.id.content).addView(this, LayoutParams(-1, -1))
         (a as ComponentActivity).onBackPressedDispatcher.addCallback(a, back)
         page?.preview(true) { render() }
+        (a as? VehicleActivity)?.covered(true)
         refresh()
     }
 
@@ -92,6 +93,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         back.remove()
         a.intent.removeExtra(EXTRA)
         page?.preview(false)
+        (a as? VehicleActivity)?.covered(false)
         (parent as ViewGroup).removeView(this)
         (a as? SettingsActivity)?.refreshSummaries()
     }

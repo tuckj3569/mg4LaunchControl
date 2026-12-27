@@ -1,0 +1,438 @@
+package app.mg4dash.showroom
+
+import android.graphics.Bitmap
+import android.opengl.GLES20
+import android.opengl.GLUtils
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** One picture of the 3D car, made on the main thread and drawn on the car's own ([Car3dDrawer]). */
+internal class Car3dShot(
+    /** The view's size, in its own pixels (the surface may have fewer). */
+    val w: Float, val h: Float, val camera: Car3dCamera,
+    /** The wheels' angle, forwards, and the body's, nose down: radians. */
+    val wheels: Float = 0f, val tilt: Float = 0f,
+    /** Each window, front left, front right, rear left, rear right: 0 closed to 1 open. */
+    val windows: FloatArray = FloatArray(4),
+    val headlights: Boolean = false, val braking: Boolean = false, val left: Boolean = false, val right: Boolean = false,
+    val look: Look = Look(), val cable: Cable? = null,
+) {
+    /** [paint] and [roof] in linear light; [metal] and [gloss] 0 to 1; [light] the theme; [floor] the texture under the car. */
+    class Look(val paint: FloatArray = floatArrayOf(.1f, .3f, .6f), val roof: FloatArray = floatArrayOf(.004f, .004f, .005f),
+        val metal: Float = 0f, val gloss: Float = 1f, val light: Boolean = false, val floor: Bitmap? = null)
+
+    /** The charging cable: what runs in it, [flow] how far it has gone (turns), null when nothing does. */
+    class Cable(val colour: Int, val flow: Float?)
+}
+
+/**
+ * The 3D car drawn with OpenGL ES 2.0: the floor of [CarFloor] under it, the car, its lit lamps, their halos. Nothing kept from one
+ * picture to the next but the car itself in the graphics memory. Everything here on the thread that has the GL context.
+ */
+internal class Car3dScene(private val model: Car3dModel) {
+    private class Program(vertex: String, fragment: String) {
+        val id = GLES20.glCreateProgram()
+        private val places = HashMap<String, Int>()
+
+        init {
+            for ((type, text) in listOf(GLES20.GL_VERTEX_SHADER to vertex, GLES20.GL_FRAGMENT_SHADER to fragment)) {
+                val s = GLES20.glCreateShader(type)
+                GLES20.glShaderSource(s, text); GLES20.glCompileShader(s)
+                val ok = IntArray(1); GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0)
+                check(ok[0] != 0) { "shader: ${GLES20.glGetShaderInfoLog(s)}" }
+                GLES20.glAttachShader(id, s); GLES20.glDeleteShader(s)
+            }
+            ATTRIBUTES.forEachIndexed { i, a -> GLES20.glBindAttribLocation(id, i, a) }
+            GLES20.glLinkProgram(id)
+            val ok = IntArray(1); GLES20.glGetProgramiv(id, GLES20.GL_LINK_STATUS, ok, 0)
+            check(ok[0] != 0) { "program: ${GLES20.glGetProgramInfoLog(id)}" }
+        }
+
+        fun at(name: String) = places.getOrPut(name) { GLES20.glGetUniformLocation(id, name) }
+        fun use() = GLES20.glUseProgram(id)
+        fun set(name: String, vararg v: Float) = when (v.size) {
+            1 -> GLES20.glUniform1f(at(name), v[0]); 2 -> GLES20.glUniform2f(at(name), v[0], v[1])
+            3 -> GLES20.glUniform3f(at(name), v[0], v[1], v[2]); else -> GLES20.glUniform4f(at(name), v[0], v[1], v[2], v[3])
+        }
+        fun matrix(name: String, m: FloatArray) = GLES20.glUniformMatrix4fv(at(name), 1, false, m, 0)
+    }
+
+    private val body = Program(CAR_VERTEX, CAR_FRAGMENT)
+    private val lamp = Program(CAR_VERTEX, LAMP_FRAGMENT)
+    private val halo = Program(FLAT_VERTEX, HALO_FRAGMENT)
+    private val ground = Program(FLAT_VERTEX, FLOOR_FRAGMENT)
+    private val buffers = IntArray(4).also { GLES20.glGenBuffers(4, it, 0) }
+    private val cableCount: Int
+    private val floor = IntArray(1)
+    private var floorShown: Bitmap? = null
+    private val names = model.parts.withIndex().associate { it.value.name to it.index }
+
+    init {
+        fun fill(target: Int, buffer: Int, data: ByteBuffer) {
+            GLES20.glBindBuffer(target, buffer)
+            GLES20.glBufferData(target, data.capacity(), data.position(0), GLES20.GL_STATIC_DRAW)
+        }
+        fill(GLES20.GL_ARRAY_BUFFER, buffers[0], model.vertices)
+        fill(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[1], model.indices)
+        val (tube, turns) = cable(model.unit)
+        cableCount = turns.capacity() / 2
+        fill(GLES20.GL_ARRAY_BUFFER, buffers[2], tube)
+        fill(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[3], turns)
+        val trouble = GLES20.glGetError()
+        check(trouble == GLES20.GL_NO_ERROR) { "the car does not fit in the graphics memory: $trouble" }
+    }
+
+    /** [s] drawn on a surface of [w] × [h] pixels. */
+    fun draw(s: Car3dShot, w: Int, h: Int) {
+        GLES20.glViewport(0, 0, w, h)
+        GLES20.glDepthMask(true)
+        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        val sight = s.camera.matrix(s.w, s.h); val eye = s.camera.eye()
+        floor(s, sight, w, h)
+
+        val places = places(s)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        body.use()
+        body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2])
+        body.set("uLens", 0f)
+        parts(body, sight, places) { use, _ ->
+            when (use) {
+                Car3dModel.Use.PAINT -> tint(s.look.paint, s.look.metal, s.look.gloss)
+                Car3dModel.Use.ROOF -> tint(s.look.roof, 0f, .9f)
+                Car3dModel.Use.PARTS -> body.set("uTint", 0f, 0f, 0f, 0f)
+                else -> return@parts false
+            }
+            true
+        }
+        s.cable?.let { cable(it, sight) }
+
+        // The lamps lit, on the still ones; then the covers over them
+        lamp.use()
+        lamp.set("uUnit", model.unit); lamp.set("uEye", eye[0], eye[1], eye[2]); lamp.set("uFlow", -1f); lamp.set("uShare", 1f)
+        parts(lamp, sight, places) { use, part ->
+            val c = if (use.light) lit(use, part.name, s) else null
+            if (c != null) lamp.set("uGlow", c[0], c[1], c[2])
+            c != null
+        }
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(false)
+        body.use()
+        parts(body, sight, places) { use, _ ->
+            when (use) {
+                Car3dModel.Use.FRONT_LENS -> { body.set("uTint", .002f, .002f, .003f, 1f); body.set("uLens", .16f) }
+                Car3dModel.Use.REAR_LENS -> { body.set("uTint", .10f, .004f, .005f, 1f); body.set("uLens", .5f) }
+                else -> return@parts false
+            }
+            body.set("uFinish", 0f, 1f)
+            true
+        }
+        // The lamps at the back shine through theirs, the brakes most of all
+        GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
+        lamp.use()
+        parts(lamp, sight, places) { use, part ->
+            val share = THROUGH[part.name]
+            val c = if (share != null && use.light) lit(use, part.name, s) else null
+            if (c != null) { lamp.set("uGlow", c[0], c[1], c[2]); lamp.set("uShare", share!!) }
+            c != null
+        }
+        halos(s, sight, eye, places)
+        GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    private fun tint(c: FloatArray, metal: Float, gloss: Float) { body.set("uTint", c[0], c[1], c[2], 1f); body.set("uFinish", metal, gloss) }
+
+    /** Each part's place in the world, turned as [s] says. */
+    private fun places(s: Car3dShot): List<FloatArray> {
+        val done = ArrayList<FloatArray>(model.parts.size)
+        for (p in model.parts) {
+            val here = when {
+                p.name == "suspension" -> Car3dMatrix.place(p.at, 0, s.tilt)
+                p.name in WHEELS -> Car3dMatrix.place(p.at, 0, s.wheels)
+                p.name in WINDOWS -> { val i = WINDOWS.indexOf(p.name); Car3dMatrix.place(p.at, 2, OPEN[i] * s.windows[i].coerceIn(0f, 1f)) }
+                else -> Car3dMatrix.place(p.at)
+            }
+            done += if (p.parent < 0) here else Car3dMatrix.times(done[p.parent], here)
+        }
+        return done
+    }
+
+    /** Every draw [wanted] says yes to, having set its colours. */
+    private inline fun parts(with: Program, sight: FloatArray, places: List<FloatArray>, wanted: (Car3dModel.Use, Car3dModel.Part) -> Boolean) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[0]); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[1])
+        for (i in 0 until 3) GLES20.glEnableVertexAttribArray(i)
+        model.parts.forEachIndexed { i, p ->
+            var placed = false
+            for (d in p.draws) {
+                if (!wanted(d.use, p)) continue
+                if (!placed) { with.matrix("uPlace", places[i]); with.matrix("uSight", Car3dMatrix.times(sight, places[i])); placed = true }
+                pointers(d.vertex * Car3dModel.VERTEX_BYTES)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, d.count, GLES20.GL_UNSIGNED_SHORT, d.index * 2)
+            }
+        }
+    }
+
+    private fun pointers(from: Int) {
+        GLES20.glVertexAttribPointer(0, 4, GLES20.GL_SHORT, false, Car3dModel.VERTEX_BYTES, from)
+        GLES20.glVertexAttribPointer(1, 3, GLES20.GL_BYTE, true, Car3dModel.VERTEX_BYTES, from + 8)
+        GLES20.glVertexAttribPointer(2, 4, GLES20.GL_UNSIGNED_BYTE, true, Car3dModel.VERTEX_BYTES, from + 12)
+    }
+
+    // ── The lights ──
+
+    /** A lamp's colour as it is lit, null while it is not. */
+    private fun lit(use: Car3dModel.Use, part: String, s: Car3dShot): FloatArray? = when (use) {
+        Car3dModel.Use.DAYTIME -> if (s.headlights) WHITE else SOFT_WHITE
+        Car3dModel.Use.HEADLIGHT -> WARM_WHITE.takeIf { s.headlights }
+        Car3dModel.Use.TAIL -> RED.takeIf { s.headlights && !s.braking }
+        Car3dModel.Use.BRAKE -> BRIGHT_RED.takeIf { s.braking }
+        Car3dModel.Use.INDICATOR -> AMBER.takeIf { if (part.endsWith("left")) s.left else s.right }
+        else -> null
+    }
+
+    /** The halos of the lamps lit, seen from their own end of the car only. */
+    private fun halos(s: Car3dShot, sight: FloatArray, eye: FloatArray, places: List<FloatArray>) {
+        GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)   // added to what is behind
+        halo.use(); halo.matrix("uSight", sight)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        for (i in 1 until 3) GLES20.glDisableVertexAttribArray(i)
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, SQUARE)
+        val d = s.camera.looks(); val across = floatArrayOf(sin(s.camera.yaw), 0f, cos(s.camera.yaw)); val up = Car3dCamera.cross(across, d)
+        model.parts.forEachIndexed { i, p ->
+            if (p.glows.isEmpty()) return@forEachIndexed
+            val use = p.draws.first { it.use.light }.use
+            val c = lit(use, p.name, s) ?: return@forEachIndexed
+            val (strength, size) = HALOS.getValue(use)
+            for (g in p.glows) {
+                val at = Car3dMatrix.point(places[i], g.at)
+                val away = floatArrayOf(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]); val far = sqrt(away[0] * away[0] + away[1] * away[1] + away[2] * away[2])
+                // Seen from its own end, less and less towards the side; the mirror's and the corners' from the side as well
+                val facing = (if (g.front) away[2] else -away[2]) / far
+                val seen = ((facing + .35f) / .7f).coerceIn(0f, 1f)
+                if (seen <= 0f) continue
+                val k = (if (use == Car3dModel.Use.DAYTIME && !s.headlights) .45f else 1f) * strength * seen * if (s.look.light) .6f else 1f
+                // A small lamp has a small halo: the one in the spoiler
+                val own = size * if (max(g.size[0], g.size[1]) < SMALL) .6f else 1f
+                // As long as its lamp is seen to be, and no taller
+                val wide = own + 1.4f * spread(g.size, across); val tall = own + .9f * spread(g.size, up)
+                // A little in front of its lamp, for the body not to cut it
+                halo.set("uAt", at[0] + away[0] / far * .22f, at[1] + away[1] / far * .22f, at[2] + away[2] / far * .22f)
+                halo.set("uAcross", across[0] * wide, across[1] * wide, across[2] * wide); halo.set("uUp", up[0] * tall, up[1] * tall, up[2] * tall)
+                halo.set("uGlow", c[0] * k, c[1] * k, c[2] * k)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            }
+        }
+    }
+
+    /** How far a lamp of [size] goes from its middle in a [direction]. */
+    private fun spread(size: FloatArray, direction: FloatArray) = sqrt((0..2).sumOf { val d = size[it] * direction[it]; (d * d).toDouble() }).toFloat()
+
+    // ── The floor and the cable ──
+
+    private fun floor(s: Car3dShot, sight: FloatArray, w: Int, h: Int) {
+        val picture = s.look.floor ?: return
+        if (floor[0] == 0) GLES20.glGenTextures(1, floor, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, floor[0])
+        if (picture !== floorShown) {
+            for ((k, v) in listOf(GLES20.GL_TEXTURE_MIN_FILTER to GLES20.GL_LINEAR, GLES20.GL_TEXTURE_MAG_FILTER to GLES20.GL_LINEAR,
+                GLES20.GL_TEXTURE_WRAP_S to GLES20.GL_CLAMP_TO_EDGE, GLES20.GL_TEXTURE_WRAP_T to GLES20.GL_CLAMP_TO_EDGE)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, k, v)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, picture, 0)
+            floorShown = picture
+        }
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(false)
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        ground.use(); ground.matrix("uSight", sight)
+        ground.set("uAt", 0f, 0f, 0f); ground.set("uAcross", CarFloor.HALF, 0f, 0f); ground.set("uUp", 0f, 0f, -CarFloor.HALF)
+        // Fading out well before the view's edges: the floor is never cut
+        ground.set("uEdge", 1f / w, 1f / h, .22f, .12f)
+        GLES20.glUniform1i(ground.at("uPicture"), 0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glEnableVertexAttribArray(0)
+        for (i in 1 until 3) GLES20.glDisableVertexAttribArray(i)
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, SQUARE)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    private fun cable(c: Car3dShot.Cable, sight: FloatArray) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[2]); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[3])
+        for (i in 0 until 3) GLES20.glEnableVertexAttribArray(i)
+        pointers(0)
+        body.matrix("uPlace", Car3dMatrix.identity()); body.matrix("uSight", sight)
+        body.set("uTint", 0f, 0f, 0f, 0f)
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, cableCount, GLES20.GL_UNSIGNED_SHORT, 0)
+        if (c.flow == null) { GLES20.glDisable(GLES20.GL_BLEND); return }
+        // What runs in it: lengths of light on the cable
+        lamp.use()
+        lamp.set("uUnit", model.unit); lamp.set("uEye", 0f, 0f, 0f); lamp.set("uFlow", c.flow); lamp.set("uShare", 1f)
+        lamp.matrix("uPlace", Car3dMatrix.identity()); lamp.matrix("uSight", sight)
+        lamp.set("uGlow", (c.colour shr 16 and 255) / 255f, (c.colour shr 8 and 255) / 255f, (c.colour and 255) / 255f)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, cableCount, GLES20.GL_UNSIGNED_SHORT, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    internal companion object {
+        private val ATTRIBUTES = listOf("aPos", "aNrm", "aCol")
+        val WHEELS = listOf("front_left", "front_right", "rear_left", "rear_right")
+        val WINDOWS = WHEELS.map { "window_$it" }
+        /** How far each window turns to be right down: about an axis on the car's other side, so that it follows its own curve. */
+        private val OPEN = floatArrayOf(-14f, 14f, -13f, 13f).map { Math.toRadians(it.toDouble()).toFloat() }.toFloatArray()
+
+        private val WHITE = floatArrayOf(.96f, .98f, 1f)
+        private val SOFT_WHITE = floatArrayOf(.80f, .86f, .92f)
+        private val WARM_WHITE = floatArrayOf(1f, .98f, .92f)
+        private val RED = floatArrayOf(.86f, .05f, .05f)
+        private val BRIGHT_RED = floatArrayOf(1f, .16f, .12f)
+        private val AMBER = floatArrayOf(1f, .58f, .08f)
+        /** The lamps under the dark red covers, and how much of their light is added over those. */
+        private val THROUGH = mapOf("tail_lights" to .15f, "brake_lights" to .70f)
+        /** Under this a lamp is a small one (how far it spreads from its middle, metres). */
+        private const val SMALL = .03f
+        /** Each lamp's halo: how strong, and how far it goes beyond the lamp (metres). */
+        private val HALOS = mapOf(
+            Car3dModel.Use.DAYTIME to (.34f to .16f), Car3dModel.Use.HEADLIGHT to (.60f to .26f), Car3dModel.Use.TAIL to (.24f to .13f),
+            Car3dModel.Use.BRAKE to (.50f to .20f), Car3dModel.Use.INDICATOR to (.55f to .20f),
+        )
+
+        private val SQUARE = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)); position(0) }
+
+        // ── The cable's shape ──
+
+        /** The charge port on the car's left: found on the model where the pictures have theirs. */
+        private val PORT = floatArrayOf(.900f, .900f, -1.605f)
+        private const val ALONG = 40
+        private const val PLUG_GREY = 0xD2.toByte()
+        private const val CABLE_GREY = 0x46.toByte()
+        private const val ROUND = 8
+
+        /** The plug and its cable hanging from it, fading out before the floor as the picture's, as [Car3dModel]'s vertices: the spare one says how far along (0 to 1). */
+        private fun cable(unit: Float): Pair<ByteBuffer, ByteBuffer> {
+            val a = floatArrayOf(PORT[0] + .15f, PORT[1] - .05f, PORT[2]); val b = floatArrayOf(1.26f, .78f, -1.64f)
+            val c = floatArrayOf(1.22f, .34f, -1.86f); val d = floatArrayOf(1.62f, .16f, -2.20f)
+            fun mid(t: Float) = FloatArray(3) { i -> val u = 1 - t; u * u * u * a[i] + 3 * u * u * t * b[i] + 3 * u * t * t * c[i] + t * t * t * d[i] }
+            // The plug first (straight and thick), then the cable
+            val line = listOf(PORT to .040f, floatArrayOf(PORT[0] + .10f, PORT[1] - .033f, PORT[2]) to .036f, a to .026f) +
+                (1..ALONG).map { mid(it / ALONG.toFloat()) to .0145f }
+            val v = ByteBuffer.allocateDirect(line.size * ROUND * Car3dModel.VERTEX_BYTES).order(ByteOrder.nativeOrder())
+            line.forEachIndexed { i, (at, r) ->
+                val from = line[max(0, i - 1)].first; val to = line[minOf(line.size - 1, i + 1)].first
+                val dir = unit(FloatArray(3) { to[it] - from[it] })
+                val across = unit(Car3dCamera.cross(dir, floatArrayOf(0f, 1f, 0f))); val up = Car3dCamera.cross(across, dir)
+                for (k in 0 until ROUND) {
+                    val t = 2 * PI * k / ROUND
+                    val n = FloatArray(3) { across[it] * cos(t).toFloat() + up[it] * sin(t).toFloat() }
+                    for (x in 0..2) v.putShort(Math.round((at[x] + n[x] * r) / unit).toShort())
+                    v.putShort((32767 * max(0, i - 2) / (line.size - 3)).toShort())
+                    for (x in 0..2) v.put((n[x] * 127).toInt().toByte())
+                    v.put(0); repeat(3) { v.put(if (i < 3) PLUG_GREY else CABLE_GREY) }; v.put(110)
+                }
+            }
+            val turns = ByteBuffer.allocateDirect((line.size - 1) * ROUND * 6 * 2).order(ByteOrder.nativeOrder())
+            for (i in 0 until line.size - 1) for (k in 0 until ROUND) {
+                val p = i * ROUND + k; val q = i * ROUND + (k + 1) % ROUND
+                for (x in intArrayOf(p, q, p + ROUND, q, q + ROUND, p + ROUND)) turns.putShort(x.toShort())
+            }
+            v.position(0); turns.position(0)
+            return v to turns
+        }
+
+        private fun unit(v: FloatArray): FloatArray { val l = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); return FloatArray(3) { v[it] / l } }
+
+        // ── The shaders. Light is added up in linear light and shown with a square root, near enough to sRGB and much quicker ──
+
+        private const val CAR_VERTEX = """
+            attribute vec4 aPos; attribute vec3 aNrm; attribute vec4 aCol;
+            uniform mat4 uSight; uniform mat4 uPlace; uniform float uUnit; uniform vec3 uEye;
+            varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
+            void main() {
+                vec4 p = vec4(aPos.xyz * uUnit, 1.0);
+                vN = (uPlace * vec4(aNrm, 0.0)).xyz;
+                vV = normalize(uEye - (uPlace * p).xyz);
+                vC = aCol; vAlong = aPos.w / 32767.0;
+                gl_Position = uSight * p;
+            }"""
+
+        /**
+         * The picture's own light, near enough (measured on it, 27/12): its key light over the nose, soft light from above and behind.
+         * What shines in the varnish is a few sums: a dim room, a long lamp overhead and a bright strip along each side.
+         */
+        private const val CAR_FRAGMENT = """
+            precision mediump float;
+            varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
+            uniform vec4 uTint; uniform vec2 uFinish; uniform float uLens;
+            void main() {
+                vec3 n = normalize(vN); vec3 v = normalize(vV);
+                float nv = dot(n, v);
+                if (nv < 0.0) { n = -n; nv = -nv; }
+                // Plastics and tyres are never quite black
+                vec3 base = mix(vC.rgb * vC.rgb + 0.022 * (1.0 - vC.a), uTint.rgb, uTint.a);
+                float gloss = mix(vC.a, uFinish.y, uTint.a);
+                float metal = uFinish.x * uTint.a;
+                vec3 r = reflect(-v, n);
+                float sky = smoothstep(-0.05, 0.45, r.y);
+                float lamp = smoothstep(0.72, 0.80, r.y) * (1.0 - smoothstep(0.10, 0.32, abs(r.x)));
+                float wall = smoothstep(0.03, 0.08, r.y) * (1.0 - smoothstep(0.15, 0.30, r.y)) * smoothstep(0.25, 0.70, abs(r.x));
+                float room = 0.03 + 0.15 * sky + 1.1 * lamp + 1.4 * wall;
+                float edge = 1.0 - nv; edge = edge * edge * edge * edge * edge;
+                float shine = (0.045 + 0.70 * edge) * gloss;
+                float key = max(dot(n, vec3(0.30, 0.66, 0.69)), 0.0);
+                float fill = max(dot(n, vec3(-0.50, 0.33, -0.80)), 0.0);
+                float glint = max(dot(r, vec3(0.30, 0.66, 0.69)), 0.0); glint *= glint; glint *= glint; glint *= glint;
+                float lit = 0.06 + 0.19 * (0.5 + 0.5 * n.y) + 0.52 * key + 0.24 * fill;
+                vec3 c = base * lit * (1.0 - 0.25 * metal) + base * metal * (1.1 * room + 0.9 * glint);
+                vec3 back = vec3(0.93, 0.97, 1.0) * room * shine;
+                if (uLens > 0.0) gl_FragColor = vec4(sqrt(back) * 0.8, uLens);
+                else { float a = 1.0 - smoothstep(0.35, 0.95, vAlong); gl_FragColor = vec4(sqrt(c + back) * a, a); }
+            }"""
+
+        /** Lamps are brighter where they face the driver's eye, so that they keep their shape; what runs in the cable is one colour. */
+        private const val LAMP_FRAGMENT = """
+            precision mediump float;
+            varying vec3 vN; varying vec3 vV; varying float vAlong;
+            uniform vec3 uGlow; uniform float uFlow; uniform float uShare;
+            void main() {
+                float a = 1.0; vec3 c = uGlow;
+                if (uFlow >= 0.0) {
+                    float t = fract(vAlong * 9.0 + uFlow);
+                    a = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.45, 0.70, t)) * (1.0 - smoothstep(0.45, 0.95, vAlong));
+                } else {
+                    float core = abs(dot(normalize(vN), normalize(vV))); core *= core;
+                    c = mix(uGlow * 0.80, uGlow + (1.0 - uGlow) * 0.16, core);
+                }
+                gl_FragColor = vec4(c * a, a) * uShare;
+            }"""
+
+        private const val FLAT_VERTEX = """
+            attribute vec4 aPos;
+            uniform mat4 uSight; uniform vec3 uAt; uniform vec3 uAcross; uniform vec3 uUp;
+            varying vec2 vP;
+            void main() { vP = aPos.xy; gl_Position = uSight * vec4(uAt + uAcross * aPos.x + uUp * aPos.y, 1.0); }"""
+
+        private const val HALO_FRAGMENT = """
+            precision mediump float;
+            varying vec2 vP;
+            uniform vec3 uGlow;
+            void main() { float t = max(0.0, 1.0 - length(vP)); gl_FragColor = vec4(uGlow * t * t * (0.35 + 0.65 * t * t), 0.0); }"""
+
+        private const val FLOOR_FRAGMENT = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            varying vec2 vP;
+            uniform sampler2D uPicture; uniform vec4 uEdge;
+            void main() {
+                vec2 at = gl_FragCoord.xy * uEdge.xy;
+                vec2 in_ = smoothstep(vec2(0.0), uEdge.zw, at) * smoothstep(vec2(0.0), uEdge.zw, 1.0 - at);
+                gl_FragColor = texture2D(uPicture, vP * 0.5 + 0.5) * (in_.x * in_.y);
+            }"""
+    }
+}

@@ -431,6 +431,7 @@ class SettingsActivity : AppCompatActivity() {
         val gauges = app.mg4dash.ui.GaugePopup
         switchDoor(comfort, R.drawable.ic_cluster_gauge, getString(R.string.sg_gauges), { gauges.summary(this) },
             { app.mg4dash.ui.GaugeSet(prefs).places.isNotEmpty() }, { gauges.turn(this, it); closed(); if (it) gauges.open(this) }) { gauges.open(this) }
+        toggle(comfort, R.string.st_car_3d, R.string.st_car_3d_desc, { prefs.car3d }) { prefs.car3d = it }
 
         val services = panel(tab.right, getString(R.string.st_energy_services))
         door(services, R.drawable.ic_bolt, getString(R.string.st_energy_charging), { getString(R.string.sm_energy, onOff(prefs.chargeHistory), onOff(prefs.v2lAuto)) }) {

@@ -886,6 +886,8 @@
     <string name="st_home_replace">Ersatz der Original-Startseite</string>
     <string name="st_check_updates">Nach Updates suchen</string>
     <string name="st_car_note">Dieselben Fenster öffnen sich durch langes Drücken auf ihre Karte auf dem Startbildschirm.</string>
+    <string name="st_car_3d">3D-Auto</string>
+    <string name="st_car_3d_desc">Auf der Fahrzeugseite, statt des Bildes. Zum Drehen ziehen, für die andere Ansicht antippen. Nur ein Felgendesign, keine Folierungen.</string>
     <string name="wc_sensor_short">Nur das Fahrerfenster meldet seine Position.</string>
     <string name="sm_on">an</string>
     <string name="sm_off">aus</string>

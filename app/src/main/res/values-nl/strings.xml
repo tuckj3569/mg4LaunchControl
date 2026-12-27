@@ -886,6 +886,8 @@
     <string name="st_home_replace">Vervanging van het originele startscherm</string>
     <string name="st_check_updates">Zoeken naar updates</string>
     <string name="st_car_note">Dezelfde vensters openen door lang op hun kaart te drukken, op het startscherm.</string>
+    <string name="st_car_3d">Auto in 3D</string>
+    <string name="st_car_3d_desc">Op de voertuigpagina, in plaats van de afbeelding. Sleep om te draaien, tik voor de andere weergave. Eén velgontwerp, geen bestickering.</string>
     <string name="wc_sensor_short">Alleen het bestuurdersraam meldt zijn positie.</string>
     <string name="sm_on">aan</string>
     <string name="sm_off">uit</string>

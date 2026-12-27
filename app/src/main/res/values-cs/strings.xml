@@ -886,6 +886,8 @@
     <string name="st_home_replace">Nahrazení původní domovské obrazovky</string>
     <string name="st_check_updates">Vyhledat aktualizace</string>
     <string name="st_car_note">Stejná okna se otevřou dlouhým stiskem jejich karty na domovské obrazovce.</string>
+    <string name="st_car_3d">Auto ve 3D</string>
+    <string name="st_car_3d_desc">Na stránce Vozidlo místo obrázku. Tažením ho otočíte, klepnutím změníte pohled. Jen jeden vzor kol, bez polepů.</string>
     <string name="wc_sensor_short">Polohu hlásí jen okno řidiče.</string>
     <string name="sm_on">zapnuto</string>
     <string name="sm_off">vypnuto</string>

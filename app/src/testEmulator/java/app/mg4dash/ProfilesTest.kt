@@ -167,6 +167,8 @@ class ProfilesTest {
             "base",
             // plug.json fields (PlugData, the car card's plug film)
             "fps", "cols", "rows", "charge", "v2l",
+            // car3d.bin's header fields (Car3dModel, the 3D car)
+            "vertices", "indices", "parent", "use", "vertex", "index", "count", "front",
             // the profiles' own file
             "drive_")
         val call = Regex("""(?:getString|getInt|getBoolean|getFloat|getLong|getStringSet|putString|putInt|putBoolean|putFloat|putLong|putStringSet|remove|contains)\(\s*"([A-Za-z0-9_]+)""")

@@ -1,0 +1,145 @@
+package app.mg4dash.showroom
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Where the 3D car is seen from: the direction looked in ([yaw] about the up axis, [pitch] below the horizon when negative, radians),
+ * the point looked at and how far it is, and how it is laid in the view: that point at ([cx], [cy]) with [scale] pixels to a metre.
+ * Axes as in [Car3dModel]: x the car's left, y up, z the front.
+ */
+internal data class Car3dCamera(
+    val yaw: Float, val pitch: Float, val distance: Float, val scale: Float, val cx: Float, val cy: Float,
+    val tx: Float = 0f, val ty: Float = LOOK_AT_Y, val tz: Float = 0f,
+) {
+    /** The direction looked in. */
+    fun looks() = floatArrayOf(cos(pitch) * cos(yaw), sin(pitch), -cos(pitch) * sin(yaw))
+    fun eye() = looks().let { floatArrayOf(tx - it[0] * distance, ty - it[1] * distance, tz - it[2] * distance) }
+
+    /** World to clip space (column by column, as OpenGL reads it) for a view of [w] × [h] pixels. */
+    fun matrix(w: Float, h: Float): FloatArray {
+        val d = looks(); val e = eye()
+        val right = floatArrayOf(-sin(yaw) * -1f, 0f, cos(yaw))   // d × up, level
+        val up = cross(right, d)
+        // Depth over the car and its floor only: finer, even from 60 m
+        val near = max(.3f, distance - NEAR); val far = distance + FAR
+        val zoom = 2 * scale * distance
+        val ax = 2 * cx / w - 1; val ay = 1 - 2 * cy / h
+        val rows = arrayOf(
+            FloatArray(3) { ax * d[it] + zoom / w * right[it] }, FloatArray(3) { ay * d[it] + zoom / h * up[it] },
+            FloatArray(3) { (far + near) / (far - near) * d[it] }, FloatArray(3) { d[it] },
+        )
+        val m = FloatArray(16)
+        for (r in 0..3) {
+            for (c in 0..2) m[4 * c + r] = rows[r][c]
+            m[12 + r] = -(rows[r][0] * e[0] + rows[r][1] * e[1] + rows[r][2] * e[2]) - if (r == 2) 2 * far * near / (far - near) else 0f
+        }
+        return m
+    }
+
+    /** Where a point of the car shows, in the view's pixels. */
+    fun shows(x: Float, y: Float, z: Float): Pair<Float, Float> {
+        val m = matrix(2f, 2f)   // a view of 2 × 2: clip space is then the pixels, moved by one
+        fun row(r: Int) = m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]
+        return (row(0) / row(3) + 1) to (1 - row(1) / row(3))
+    }
+
+    /** Part of the way to [to] ([t] 0 to 1): turned the short way round, and nearer or larger by ratio. */
+    fun towards(to: Car3dCamera, t: Float): Car3dCamera {
+        fun mix(a: Float, b: Float) = a + (b - a) * t
+        fun ratio(a: Float, b: Float) = exp(mix(ln(a), ln(b)))
+        return Car3dCamera(yaw + turn(yaw, to.yaw) * t, mix(pitch, to.pitch), ratio(distance, to.distance), ratio(scale, to.scale),
+            mix(cx, to.cx), mix(cy, to.cy), mix(tx, to.tx), mix(ty, to.ty), mix(tz, to.tz))
+    }
+
+    /** Too close to [o] for the difference to be seen. */
+    fun near(o: Car3dCamera) = kotlin.math.abs(turn(yaw, o.yaw)) < 5e-4f && kotlin.math.abs(pitch - o.pitch) < 5e-4f &&
+        kotlin.math.abs(cx - o.cx) < .3f && kotlin.math.abs(cy - o.cy) < .3f &&
+        kotlin.math.abs(scale / o.scale - 1) < 5e-4f && kotlin.math.abs(distance / o.distance - 1) < 2e-3f
+
+    companion object {
+        /** The height looked at: about the middle of the car. */
+        const val LOOK_AT_Y = .7f
+        private const val NEAR = 4.5f
+        private const val FAR = 9f
+
+        /** A picture's camera: where it stood and looked, its lens and the middle of its sight in the picture's pixels, the picture's width. */
+        private class Shot(val eye: FloatArray, val yaw: Double, val pitch: Double, val lens: Float, val x: Float, val y: Float, val w: Float)
+
+        // Taken from [CarFloor]'s matrices, which are the renders' own: the 3D car stands exactly where the picture's does
+        private val Q34 = Shot(floatArrayOf(7.3792f, 1.8510f, 5.1658f), 145.4995, -7.8040, 2758.2f, 801.5f, 358.7f, 1600f)
+        private val SIDE = Shot(floatArrayOf(61.0193f, .7547f, -.0079f), 180.0070, .2133, 24368.8f, 920.2f, 245.4f, 1840f)
+
+        /** The camera of the picture whose frame is at ([left], [top]), [width] wide in the view. */
+        fun of(threeQuarter: Boolean, left: Float, top: Float, width: Float): Car3dCamera {
+            val s = if (threeQuarter) Q34 else SIDE
+            val k = width / s.w
+            val yaw = Math.toRadians(s.yaw).toFloat(); val pitch = Math.toRadians(s.pitch).toFloat()
+            val d = Car3dCamera(yaw, pitch, 1f, 1f, 0f, 0f).looks()
+            val far = -s.eye[0] * d[0] + (LOOK_AT_Y - s.eye[1]) * d[1] - s.eye[2] * d[2]
+            return Car3dCamera(yaw, pitch, far, s.lens * k / far, left + s.x * k, top + s.y * k,
+                s.eye[0] + d[0] * far, s.eye[1] + d[1] * far, s.eye[2] + d[2] * far)
+        }
+
+        /** Turned by hand: the whole car in the view from any side, its middle at [cx]. */
+        fun free(yaw: Float, pitch: Float, w: Float, h: Float, cx: Float): Car3dCamera {
+            val p = pitch.coerceIn(LOWEST, HIGHEST)
+            // From above, what is seen of its length on the ground as well
+            val along = LENGTH * kotlin.math.abs(sin(yaw)) + BREADTH * kotlin.math.abs(cos(yaw))
+            val tall = TALL * cos(p) + along * sin(-p) * NEARER + ROOM
+            return Car3dCamera(yaw, p, 9f, min(2 * min(cx, w - cx) / (LENGTH + 2 * ROOM), h / tall), cx, h * .53f)
+        }
+
+        /** The car, and the room left round it, metres. */
+        private const val LENGTH = 4.3f
+        private const val BREADTH = 1.9f
+        private const val TALL = 1.6f
+        private const val ROOM = .5f
+        /** Its near end looks larger than its middle. */
+        private const val NEARER = 1.2f
+        /** From just over the floor to well above the roof (looking down is negative). */
+        val LOWEST = Math.toRadians(-38.0).toFloat()
+        val HIGHEST = Math.toRadians(-2.0).toFloat()
+
+        /** The short way round from [a] to [b]. */
+        fun turn(a: Float, b: Float): Float {
+            val full = (2 * PI).toFloat()
+            var t = (b - a) % full
+            if (t > PI) t -= full
+            if (t < -PI) t += full
+            return t
+        }
+
+        fun cross(a: FloatArray, b: FloatArray) = floatArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    }
+}
+
+/** A part's place: turned about one axis at its pivot. Column by column, as OpenGL reads it. */
+internal object Car3dMatrix {
+    fun identity() = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+
+    /** [a] × [b]. */
+    fun times(a: FloatArray, b: FloatArray) = FloatArray(16) { i ->
+        val c = i / 4 * 4; val r = i % 4
+        a[r] * b[c] + a[4 + r] * b[c + 1] + a[8 + r] * b[c + 2] + a[12 + r] * b[c + 3]
+    }
+
+    /** Moved to [at], then turned by [angle] radians about [axis] (0 x, 1 y, 2 z). */
+    fun place(at: FloatArray, axis: Int = 0, angle: Float = 0f): FloatArray {
+        val m = identity()
+        if (angle != 0f) {
+            val c = cos(angle); val s = sin(angle)
+            val a = (axis + 1) % 3; val b = (axis + 2) % 3
+            m[4 * a + a] = c; m[4 * b + b] = c; m[4 * a + b] = s; m[4 * b + a] = -s
+        }
+        m[12] = at[0]; m[13] = at[1]; m[14] = at[2]
+        return m
+    }
+
+    fun point(m: FloatArray, p: FloatArray) = FloatArray(3) { r -> m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] }
+}

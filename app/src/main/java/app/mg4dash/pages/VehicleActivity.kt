@@ -65,6 +65,9 @@ class VehicleActivity : PageActivity() {
     internal val middle: View get() = simpleView?.middle ?: stage
     internal var doorToggleForTest: ((Boolean?) -> Unit)? = null
 
+    /** The gauges' popup is over the page, in the same window: nothing of the car over it. */
+    internal fun covered(on: Boolean) { if (::stage.isInitialized) stage.covered = on }
+
     internal fun toggleDoors(locked: Boolean?) {
         doorToggleForTest?.let { it(locked); return }
         lifecycleScope.launch(Dispatchers.IO) { if (locked != null) CarBridge.setDoors(!locked) else CarBridge.lockDoors() }
@@ -127,6 +130,7 @@ class VehicleActivity : PageActivity() {
         if (simple) {
             simpleView = SimpleVehicle(this, stage, modes) { StyleWindow.show(this, look) { stage.refresh() } }.also { it.mount(body) }
         } else buildFull()
+        stage.use3d(app.mg4dash.system.Prefs(this).car3d)
         stage.refresh()
         watchVehicle()
         app.mg4dash.ui.GaugePopup.attach(this)
@@ -167,14 +171,23 @@ class VehicleActivity : PageActivity() {
         stage.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> beamOverlay.post { beamOverlay.refresh(); floor.invalidate() } }
         // The pool of light with the car, never before it (07/12)
         stage.car.followers.add(beamOverlay)
+        // The 3D car has its own floor; the pool of light goes with it in the picture's two views
+        stage.onCar = {
+            floor.visibility = if (stage.pictureShown) View.VISIBLE else View.INVISIBLE
+            beamOverlay.visibility = if (stage.turned) View.INVISIBLE else View.VISIBLE
+        }
     }
 
     private fun watchVehicle() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 launch {
+                    stage.away = false
+                    // Changed in the settings meanwhile
+                    val car3d = app.mg4dash.system.Prefs(this@VehicleActivity).car3d
+                    if (car3d != (stage.car3d != null)) { stage.use3d(car3d); stage.refresh() }
                     simpleView?.shown(true)
-                    try { kotlinx.coroutines.awaitCancellation() } finally { simpleView?.shown(false) }
+                    try { kotlinx.coroutines.awaitCancellation() } finally { simpleView?.shown(false); stage.away = true }
                 }
                 launch { while (true) { refreshTires(); renderTrips(); kotlinx.coroutines.delay(5_000) } }
                 // The car alive as on the home's card (#182, the owner 07/12): indicators, stop lights, wheels; its option is the card's
@@ -183,24 +196,22 @@ class VehicleActivity : PageActivity() {
                     try {
                         while (true) {
                             val on = motionOn(this@VehicleActivity)
-                            if (!on) { stage.motion.stop(); braking = false }
+                            if (!on) { stage.still(); braking = false }
                             else {
                                 val (turn, speedNow, pedal) = motionReader()
                                 braking = app.mg4dash.showroom.CarMotion.brakeOf(pedal, braking)
-                                stage.motion.setBrake(braking)
-                                stage.motion.setSignal(app.mg4dash.showroom.CarMotion.signalOf(turn))
-                                stage.motion.setMotion(speedNow, gearNow == app.mg4dash.cards.CarCard.GEAR_R)
+                                stage.follow(speedNow, gearNow == app.mg4dash.cards.CarCard.GEAR_R, app.mg4dash.showroom.CarMotion.signalOf(turn), braking)
                             }
                             kotlinx.coroutines.delay(app.mg4dash.cards.CarCard.MOTION_MS)
                         }
-                    } finally { stage.motion.stop() }
+                    } finally { stage.still() }
                 }
                 // The gear and the lights (27/11), read off the main thread
                 launch {
                     while (true) {
                         val (gear, lightsOn) = withContext(Dispatchers.IO) { readGear() to readLights() }
                         gearNow = gear
-                        stage.lights.lightsOn = lightsOn
+                        stage.lit(lightsOn)
                         if (!simple) { stage.showGear(gear); beamOverlay.refresh() }
                         val (windows, locked) = withContext(Dispatchers.IO) { readOpenings() }
                         val available = app.mg4dash.BuildConfig.MOCK || app.mg4dash.car.CarWindows.available
@@ -209,7 +220,7 @@ class VehicleActivity : PageActivity() {
                             openings.windows = windows; openings.locked = locked; openings.moving = app.mg4dash.car.CarWindows.moving
                             openings.windowsShown = available
                         }
-                        stage.car.showWindows(windows[0], windows[2])
+                        stage.windows(windows)
                         kotlinx.coroutines.delay(GEAR_POLL_MS)
                     }
                 }
@@ -497,7 +508,7 @@ class VehicleActivity : PageActivity() {
 
     override fun render(s: VehicleState) {
         last = s
-        stage.plug.update(PlugState.from(s))
+        stage.plugged(PlugState.from(s))
         simpleView?.let { it.render(s); return }
         showMode(modes.indexOfFirst { it.first == s.driveMode }.takeIf { it >= 0 })
         val custom = s.driveMode == 7

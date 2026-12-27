@@ -1,0 +1,459 @@
+package app.mg4dash.showroom
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLExt
+import android.opengl.EGLSurface
+import android.opengl.GLES20
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Choreographer
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import app.mg4dash.cluster.GuardedThread
+import app.mg4dash.system.Log
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+
+/**
+ * The car in 3D on the Vehicle page (Settings › Car, off by default), exactly where its picture is ([CarImage]): turned by a finger, its
+ * wheels, lamps, windows and body following the car. On a surface of its own over the page: a SurfaceView, since a TextureView stays
+ * black on SWI68. Drawn only when something moves, 30 times a second at most while driving; standing still, not at all. While it has
+ * nothing to show, or if the head unit cannot draw it, [showing] is false and the picture stays.
+ */
+@SuppressLint("ViewConstructor")
+internal class Car3dView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+    /** The 3D car is on the screen, or no longer is: the picture under it goes, or comes back. */
+    var onShowing: ((Boolean) -> Unit)? = null
+    var showing = false
+        private set(v) { if (field != v) { field = v; onShowing?.invoke(v) } }
+    /** It cannot be drawn here: not tried again until the page is opened again. */
+    var failed = false
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private var drawer: Car3dDrawer? = null
+
+    init {
+        setZOrderOnTop(true)
+        holder.setFormat(PixelFormat.TRANSLUCENT)
+        holder.addCallback(this)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    // ── What it shows ──
+
+    private var look = Car3dShot.Look()
+    private var lookKey: Any? = null
+    var lightsOn = false
+        set(v) { if (field != v) { field = v; wake() } }
+    private var signal = CarMotion.Signal.NONE
+    private var signalSince = 0L
+    private var braking = false
+    /** The wheels' speed and the one it goes to (degrees a second, forwards), their angle; the body's angle and speed, radians. */
+    private var spin = 0f
+    private var spinTo = 0f
+    private var angle = 0f
+    private var tilt = 0f
+    private var tiltSpeed = 0f
+    private var tiltTo = 0f
+    private val speeds = ArrayDeque<Pair<Long, Float>>()
+    private val windowsTo = FloatArray(4)
+    private val windows = FloatArray(4)
+    private var windowsKnown = false
+    private var plug: PlugState? = null
+    private var flow = 0f
+
+    /** The driver's own paint and roof. The model has one kind of wheels and no livery. */
+    fun paint(look: CarLook, light: Boolean) {
+        val p = look.paint; val black = look.roof
+        val key = listOf(p.id, black, light)
+        if (key == lookKey) return
+        lookKey = key
+        // A patterned paint has no single colour: its sample's
+        val c = if (p.fx != null) floatArrayOf(PaintShop.LUT[p.hex shr 16 and 255], PaintShop.LUT[p.hex shr 8 and 255], PaintShop.LUT[p.hex and 255]) else p.linear
+        val (metal, gloss) = when (p.finish) {
+            PaintShop.Finish.SOLID -> 0f to 1f; PaintShop.Finish.METAL -> .55f to 1f; PaintShop.Finish.CHROME -> 1f to 1f
+            PaintShop.Finish.SATIN -> .45f to .35f; PaintShop.Finish.MATTE -> .1f to .15f
+        }
+        this.look = Car3dShot.Look(c, if (black) floatArrayOf(.004f, .004f, .005f) else c, metal, gloss, light, this.look.floor)
+        // The floor's texture takes a moment to work out: away from the main thread, the car first
+        Thread {
+            val floor = try { CarFloor.texture(light, p.hex) } catch (_: Throwable) { null }
+            main.post { if (lookKey == key) { this.look = this.look.let { Car3dShot.Look(it.paint, it.roof, it.metal, it.gloss, it.light, floor) }; wake() } }
+        }.apply { isDaemon = true; name = "car3d-floor" }.start()
+        wake()
+    }
+
+    /** What the car does, as last read ([CarMotion.setMotion] and the others). */
+    fun follow(speedKmh: Float?, reverse: Boolean, signal: CarMotion.Signal, braking: Boolean, now: Long = SystemClock.uptimeMillis()) {
+        val was = listOf(this.signal, this.braking, spinTo, tiltTo)
+        if (signal != this.signal) { this.signal = signal; signalSince = now }
+        this.braking = braking
+        // The same speed as the picture's wheels, which never seem to turn backwards; there forwards is negative
+        spinTo = -CarMotion.degreesPerSecond(speedKmh, reverse)
+        // Squatting and diving with the speed's own change over about a second: the speed read moves by whole km/h
+        if (speedKmh == null || speedKmh.isNaN()) speeds.clear() else speeds.addLast(now to speedKmh)
+        while (speeds.size > 1 && now - speeds.first().first > TILT_OVER_MS) speeds.removeFirst()
+        val (since, before) = speeds.firstOrNull() ?: (now to 0f)
+        tiltTo = if (now - since < TILT_OVER_MS / 2) 0f else tiltOf((abs(speeds.last().second) - abs(before)) / 3.6f / ((now - since) / 1000f) * if (reverse) -1 else 1)
+        // Read four times a second: nothing drawn for a car that does the same
+        if (listOf(signal, braking, spinTo, tiltTo) != was) wake()
+    }
+
+    /** Nothing followed any more: everything still, the lamps out. */
+    fun still() {
+        val moved = signal != CarMotion.Signal.NONE || braking || spin != 0f || spinTo != 0f || tiltTo != 0f
+        signal = CarMotion.Signal.NONE; braking = false; spin = 0f; spinTo = 0f; tiltTo = 0f; speeds.clear()
+        if (moved) wake()
+    }
+
+    /** The windows, front left, front right, rear left, rear right: 0 closed to 1 open, null unknown (shown closed). */
+    fun windows(now: List<Float?>) {
+        val was = windowsTo.clone()
+        for (i in 0..3) windowsTo[i] = now.getOrNull(i)?.takeIf { !it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
+        // As they are when the page opens; moving afterwards
+        if (!windowsKnown) { windowsKnown = true; windowsTo.copyInto(windows) }
+        if (!was.contentEquals(windowsTo)) wake()
+    }
+
+    fun plug(state: PlugState) { if (state != plug) { plug = state; wake() } }
+
+    // ── Where it is seen from ──
+
+    private var camera: Car3dCamera? = null
+    private var goal: Car3dCamera? = null
+    private var standard: Car3dCamera? = null
+    private var middle = 0f
+    /** Turned by hand, away from the picture's own two views. */
+    var turned = false
+        private set(v) { if (field != v) { field = v; onTurned?.invoke() } }
+    var onTurned: (() -> Unit)? = null
+
+    /** The picture's frame in the view, and the middle of the room it has across. */
+    fun place(threeQuarter: Boolean, left: Float, top: Float, width: Float, middle: Float) {
+        val c = Car3dCamera.of(threeQuarter, left, top, width)
+        this.middle = middle
+        if (c == standard) return
+        standard = c; turned = false
+        goal = c
+        if (camera == null || !showing) camera = c
+        wake()
+    }
+
+    /** A finger moved by ([dx], [dy]) pixels: the car turns with it. */
+    fun turn(dx: Float, dy: Float) {
+        if (width <= 0 || standard == null) return
+        val from = goal ?: return
+        goal = Car3dCamera.free(from.yaw - dx / width * TURN, from.pitch - dy / width * TURN * .6f, width.toFloat(), height.toFloat(), middle)
+        turned = true
+        wake()
+    }
+
+    /** Back to the picture's view; false when it is there already. */
+    fun straighten(): Boolean {
+        if (!turned) return false
+        turned = false; goal = standard
+        wake()
+        return true
+    }
+
+    // ── Its time: nothing at all runs while nothing moves ──
+
+    private var ticking = false
+    private var last = 0L
+    private var skip = false
+    private val tick = Choreographer.FrameCallback { ns -> frame(ns / 1_000_000) }
+
+    private fun wake() {
+        if (ticking || drawer == null) return
+        ticking = true; last = 0L
+        Choreographer.getInstance().postFrameCallback(tick)
+    }
+
+    private val edge = Runnable { wake() }
+
+    private fun frame(now: Long) {
+        ticking = false
+        val d = drawer ?: return
+        val c = camera ?: return
+        // Every other refresh while driving (30 a second); each one only while the car is being turned
+        val moving = goal?.let { !c.near(it) } == true
+        val again = Choreographer.getInstance()
+        if (!moving && skip) { skip = false; ticking = true; again.postFrameCallback(tick); return }
+        skip = true
+        val dt = if (last == 0L) 0f else ((now - last) / 1000f).coerceIn(0f, .1f)
+        last = now
+        val busy = advance(dt)
+        d.draw(shot(SystemClock.uptimeMillis()))
+        main.removeCallbacks(edge)
+        if (busy) { ticking = true; again.postFrameCallback(tick) }
+        else if (signal != CarMotion.Signal.NONE) main.postDelayed(edge, CarMotion.BLINK_MS - (SystemClock.uptimeMillis() - signalSince) % CarMotion.BLINK_MS + 2)
+    }
+
+    /** Everything moved on by [dt] seconds; true while something still moves. */
+    internal fun advance(dt: Float): Boolean {
+        var busy = false
+        goal?.let { g ->
+            val c = camera ?: g
+            if (c.near(g)) camera = g else { camera = c.towards(g, 1 - exp(-dt * if (turned) 16f else 7f)); busy = true }
+        }
+        if (spin != 0f || spinTo != 0f) {
+            val dv = CarMotion.ACCEL * dt; val before = spin
+            spin = if (spinTo > spin) minOf(spinTo, spin + dv) else maxOf(spinTo, spin - dv)
+            angle = (angle + (before + spin) / 2 * dt) % 360f
+            busy = true
+        }
+        // The body on its springs
+        if (tilt != tiltTo || tiltSpeed != 0f) {
+            var left = dt
+            while (left > 0f) {
+                val step = minOf(left, .01f); left -= step
+                tiltSpeed += (SPRING * SPRING * (tiltTo - tilt) - 2 * DAMPING * SPRING * tiltSpeed) * step
+                tilt += tiltSpeed * step
+            }
+            if (abs(tilt - tiltTo) < 1e-4f && abs(tiltSpeed) < 1e-3f) { tilt = tiltTo; tiltSpeed = 0f } else busy = true
+        }
+        for (i in 0..3) if (windows[i] != windowsTo[i]) {
+            val most = dt / WINDOW_S
+            windows[i] += (windowsTo[i] - windows[i]).coerceIn(-most, most)
+            if (windows[i] != windowsTo[i]) busy = true
+        }
+        if (plug?.flowing == true) { flow = (flow + dt * if (plug?.mode == PlugMode.V2L) -FLOW else FLOW).let { it - kotlin.math.floor(it) }; busy = true }
+        return busy
+    }
+
+    internal fun shot(now: Long): Car3dShot {
+        val lit = signal != CarMotion.Signal.NONE && CarMotion.blinkOn(now - signalSince)
+        return Car3dShot(width.toFloat(), height.toFloat(), camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat()),
+            Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking,
+            lit && signal != CarMotion.Signal.RIGHT, lit && signal != CarMotion.Signal.LEFT, look,
+            plug?.takeIf { it.connected == true }?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) })
+    }
+
+    // ── Its surface ──
+
+    override fun surfaceCreated(h: SurfaceHolder) {}
+
+    override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
+        if (failed) return
+        val d = drawer ?: newDrawer().also { drawer = it }
+        d.surface(h.surface, w, hgt)
+        wake()
+    }
+
+    private fun newDrawer(): Car3dDrawer {
+        lateinit var mine: Car3dDrawer
+        // Said from its thread: one closed meanwhile has no say in the one there now
+        fun said(what: () -> Unit) { main.post { if (drawer === mine) what() } }
+        mine = Car3dDrawer(context.applicationContext, first = { said { showing = true } },
+            // Without smooth edges of its own, drawn twice as large; too slow, not so large, then smaller than the screen
+            plain = { said { sized(TWICE) } }, slow = { said { sized(if (detail > 1f) 1f else LESS) } },
+            broken = { e -> said { Log.w(TAG, "not drawn here, the picture stays: $e"); giveUp() } })
+        return mine
+    }
+
+    /** It cannot be drawn: the picture at once, whether or not there had been a first one. */
+    private fun giveUp() { failed = true; drop(); visibility = GONE; onShowing?.invoke(false) }
+
+    override fun surfaceDestroyed(h: SurfaceHolder) = drop()
+
+    /** The surface's pixels for one of the screen's. */
+    private var detail = 1f
+    private fun sized(to: Float) {
+        detail = to
+        if (width > 0 && height > 0) holder.setFixedSize((width * to).toInt(), (height * to).toInt())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, was: Int, before: Int) {
+        super.onSizeChanged(w, h, was, before)
+        if (detail != 1f) sized(detail)
+    }
+
+    private fun drop() {
+        showing = false
+        ticking = false; Choreographer.getInstance().removeFrameCallback(tick); main.removeCallbacks(edge)
+        drawer?.close(); drawer = null
+    }
+
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); drop() }
+
+    internal companion object {
+        const val TAG = "Car3d"
+        private const val CHARGE = 0x3DDC84
+        private const val V2L = 0xFF9F43
+        /** Across the whole view: a little more than half a turn. */
+        private val TURN = Math.toRadians(220.0).toFloat()
+        private const val FLOW = .55f
+        /** A window goes right down in this long (its last read place is caught up with, never ahead of it). */
+        private const val WINDOW_S = 1.2f
+        /** On a head unit too slow for it: fewer pixels. */
+        private const val LESS = .7f
+        private const val TWICE = 2f
+
+        private const val SPRING = (2 * PI * 1.4).toFloat()
+        private const val DAMPING = .55f
+        private const val TILT_OVER_MS = 1_000L
+        private val MOST_TILT = Math.toRadians(1.6).toFloat()
+
+        /** The body's angle at this acceleration (m/s²): the tail squats pulling away, the nose dives braking. */
+        fun tiltOf(acceleration: Float): Float {
+            // Under what a change of 1 km/h read makes: nothing
+            val a = if (abs(acceleration) < .45f) 0f else acceleration
+            return (-a * Math.toRadians(if (a > 0) .34 else .23).toFloat()).coerceIn(-MOST_TILT, MOST_TILT)
+        }
+    }
+}
+
+/**
+ * The 3D car's own thread and its GL context. Anything that goes wrong is told to [broken], never thrown: the head unit's screens go on.
+ * [first]: the first picture is on the screen. [plain]: the head unit has no smooth edges. [slow]: pictures take too long, a smaller
+ * surface is wanted.
+ */
+internal class Car3dDrawer(private val context: Context, private val first: () -> Unit, private val plain: () -> Unit, private val slow: () -> Unit, private val broken: (Throwable) -> Unit) {
+    private val thread = GuardedThread("car3d") { fail(it) }.apply { start() }
+    private val handler = Handler(thread.looper)
+    private val next = AtomicReference<Car3dShot?>()
+    private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var gl: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var out: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var config: EGLConfig? = null
+    private var scene: Car3dScene? = null
+    private var surface: Surface? = null
+    private var w = 0
+    private var h = 0
+    private var drawn = 0
+    private var openedAt = 0L
+    private var over = false
+    /** The page is going: its surface may go at any moment, and what fails then is no fault of the head unit's. */
+    @Volatile private var closing = false
+    /** What the quickest of the last pictures timed took, start to finish, ms: the others also waited for the screen. */
+    private var cost = Float.MAX_VALUE
+    private var timed = 0
+    private var asked = 0
+    private var smooth = 0
+
+    fun surface(s: Surface, w: Int, h: Int) { handler.post { if (!over) { if (surface !== s) { leave(); surface = s }; this.w = w; this.h = h } } }
+
+    /** [shot] drawn as soon as possible; one not drawn yet is replaced: never a queue behind the car. */
+    fun draw(shot: Car3dShot) { if (next.getAndSet(shot) == null) handler.post(::render) }
+
+    /** Everything given back. Waits for the picture being drawn: the surface is gone after this. */
+    fun close() {
+        closing = true
+        val done = CountDownLatch(1)
+        handler.post { try { over = true; next.set(null); leave() } finally { done.countDown() } }
+        thread.quitSafely()
+        if (Thread.currentThread() !== thread) done.await(CLOSE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun fail(e: Throwable) { if (over) return; over = true; try { leave() } catch (_: Throwable) {}; if (!closing) broken(e) }
+
+    private fun render() {
+        val shot = next.getAndSet(null) ?: return
+        if (over || closing || surface == null || w <= 0 || h <= 0) return
+        val start = SystemClock.elapsedRealtimeNanos()
+        if (scene == null) enter()
+        val s = scene ?: return
+        // As large as the surface really is now: for a moment after a change of size, still what it was
+        val realW = sizeOf(EGL14.EGL_WIDTH, w); val realH = sizeOf(EGL14.EGL_HEIGHT, h)
+        s.draw(shot, realW, realH)
+        val measured = drawn > 2 && drawn % MEASURE_EVERY == 0
+        if (measured) { GLES20.glFinish(); measure((SystemClock.elapsedRealtimeNanos() - start) / 1e6f) }
+        if (!EGL14.eglSwapBuffers(display, out)) {
+            // The graphics went (another app's crash, the head unit asleep): made again at once, a car standing still draws nothing more
+            val why = EGL14.eglGetError()
+            Log.w(Car3dView.TAG, "swap: 0x${Integer.toHexString(why)}")
+            leave()
+            check(++lost <= MOST_LOST) { "the picture is lost each time: 0x${Integer.toHexString(why)}" }
+            if (next.compareAndSet(null, shot)) handler.post(::render)
+            return
+        }
+        lost = 0
+        // Then once more: nothing may move for a long time, and the last picture has to be the right one
+        if ((realW != w || realH != h) && again < MOST_AGAIN) { again++; if (next.compareAndSet(null, shot)) handler.post(::render) } else again = 0
+        if (drawn++ == 0) {
+            Log.i(Car3dView.TAG, "first picture ${SystemClock.uptimeMillis() - openedAt} ms after opening, $w × $h, smooth $smooth, ${GLES20.glGetString(GLES20.GL_RENDERER)}")
+            first()
+        }
+    }
+    private var lost = 0
+    private var again = 0
+    private fun sizeOf(what: Int, wanted: Int) = IntArray(1).let { if (EGL14.eglQuerySurface(display, out, what, it, 0) && it[0] > 0) it[0] else wanted }
+
+    private fun measure(ms: Float) {
+        cost = minOf(cost, ms)
+        if (++timed % JUDGED_BY != 0) return
+        if (timed == JUDGED_BY || timed % (15 * JUDGED_BY) == 0) Log.i(Car3dView.TAG, "%.1f ms a picture at ${sizeOf(EGL14.EGL_WIDTH, w)} × ${sizeOf(EGL14.EGL_HEIGHT, h)}".format(java.util.Locale.ROOT, cost))
+        // Nothing left to take away: the picture is better than a car that stutters
+        check(asked < 2 || cost < TOO_SLOW_MS) { "too slow here: ${cost.toInt()} ms a picture" }
+        if (cost > SLOW_MS && asked < 2) { asked++; timed = 0; Log.w(Car3dView.TAG, "slow here: fewer pixels"); slow() }
+        cost = Float.MAX_VALUE
+    }
+
+    private fun enter() {
+        openedAt = SystemClock.uptimeMillis(); drawn = 0
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val v = IntArray(2)
+        check(display != EGL14.EGL_NO_DISPLAY && EGL14.eglInitialize(display, v, 0, v, 1)) { "no display: ${EGL14.eglGetError()}" }
+        // Smooth edges where the screen can, plain ones otherwise
+        config = listOf(4 to 24, 4 to 16, 2 to 16, 0 to 24, 0 to 16).firstNotNullOfOrNull { (samples, depth) -> choose(samples, depth) }
+        val c = checkNotNull(config) { "no picture format with transparency and depth" }
+        gl = EGL14.eglCreateContext(display, c, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+        check(gl != EGL14.EGL_NO_CONTEXT) { "no context: ${EGL14.eglGetError()}" }
+        out = EGL14.eglCreateWindowSurface(display, c, surface, intArrayOf(EGL14.EGL_NONE), 0)
+        check(out != EGL14.EGL_NO_SURFACE) { "no surface: ${EGL14.eglGetError()}" }
+        check(EGL14.eglMakeCurrent(display, out, out, gl)) { "not made current: ${EGL14.eglGetError()}" }
+        scene = Car3dScene(Car3dModel.get(context))
+        smooth = IntArray(1).also { EGL14.eglGetConfigAttrib(display, c, EGL14.EGL_SAMPLES, it, 0) }[0]
+        if (smooth < 2 && asked == 0) plain()
+    }
+
+    private fun choose(samples: Int, depth: Int): EGLConfig? {
+        val wanted = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, depth,
+            EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)
+        val some = arrayOfNulls<EGLConfig>(16); val n = IntArray(1)
+        if (!EGL14.eglChooseConfig(display, wanted, 0, some, 0, some.size, n, 0)) return null
+        fun of(c: EGLConfig, what: Int) = IntArray(1).also { EGL14.eglGetConfigAttrib(display, c, what, it, 0) }[0]
+        // Exactly 8 bits each: a surface with more has too little transparency
+        return some.take(n[0]).filterNotNull().firstOrNull { of(it, EGL14.EGL_ALPHA_SIZE) == 8 && of(it, EGL14.EGL_RED_SIZE) == 8 }
+    }
+
+    private fun leave() {
+        scene = null
+        if (display == EGL14.EGL_NO_DISPLAY) return
+        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        if (out != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, out)
+        // The car's buffers go with it
+        if (gl != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, gl)
+        out = EGL14.EGL_NO_SURFACE; gl = EGL14.EGL_NO_CONTEXT
+        EGL14.eglReleaseThread()
+        display = EGL14.EGL_NO_DISPLAY
+    }
+
+    private companion object {
+        /** One picture in this many is timed, and this many timed ones judged together. */
+        const val MEASURE_EVERY = 20
+        const val JUDGED_BY = 4
+        /** Half the time there is between two pictures at 30 a second. */
+        const val SLOW_MS = 17f
+        /** Fewer than 25 pictures a second, whatever is done about it. */
+        const val TOO_SLOW_MS = 40f
+        const val MOST_LOST = 3
+        const val MOST_AGAIN = 5
+        const val CLOSE_MS = 500L
+    }
+}

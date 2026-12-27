@@ -848,6 +848,7 @@ Release builds are shrunk, optimised and renamed with R8; what is looked up by n
 - [MG4Control](https://github.com/SliDeeN/MG4Control) (SliDeeN): the A9 car API path.
 - [MG4-Custom-Launcher](https://github.com/adammcdonagh/MG4-Custom-Launcher) (adammcdonagh): Bluetooth album art, the AOSP test keys and the stock launcher SDK on SWI68.
 - [MG4_Simple_Launcher](https://github.com/Tommasov/MG4_Simple_Launcher) (Tommasov): notes on the vehicle adapter service of other firmwares.
+- 3D MG4 model by MattDoesBlender and jamakr4, from the [MG4 360 Camera App](https://github.com/jamakr4/MG4-360-Camera-App), under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial), converted for MG4Dash ([details](app/src/main/assets/showroom/car3d_licence.md)).
 - Maps and speed camera data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors ([ODbL](https://opendatacommons.org/licenses/odbl/)), through osmdroid and the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API). Official list of speed cameras in France: Ministère de l'Intérieur, [data.gouv.fr](https://www.data.gouv.fr/), Licence Ouverte. Weather by [Open-Meteo](https://open-meteo.com/).
 
 **Support**: MG4Dash is free and will stay free. If it is useful to you, you can leave a few euros on [Ko-fi](https://ko-fi.com/skittle6938). Entirely optional, thank you!

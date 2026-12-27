@@ -3,5 +3,7 @@
     <application>
         <!-- The simulated car's cluster, driven from adb -->
         <receiver android:name="app.mg4dash.cluster.ClusterSimReceiver" android:exported="true" android:permission="android.permission.DUMP" />
+        <!-- The simulated car on the Vehicle page -->
+        <receiver android:name="app.mg4dash.showroom.CarSimReceiver" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

@@ -886,6 +886,8 @@
     <string name="st_home_replace">Αντικατάσταση της αρχικής οθόνης του αυτοκινήτου</string>
     <string name="st_check_updates">Έλεγχος για ενημερώσεις</string>
     <string name="st_car_note">Τα ίδια παράθυρα ανοίγουν με παρατεταμένο πάτημα στην κάρτα τους, στην αρχική οθόνη.</string>
+    <string name="st_car_3d">Αυτοκίνητο 3D</string>
+    <string name="st_car_3d_desc">Στη σελίδα Όχημα, αντί για την εικόνα. Σύρετε για περιστροφή, πατήστε για άλλη προβολή. Ένα σχέδιο ζαντών, χωρίς διακοσμήσεις.</string>
     <string name="wc_sensor_short">Μόνο το παράθυρο του οδηγού αναφέρει τη θέση του.</string>
     <string name="sm_on">ενεργό</string>
     <string name="sm_off">ανενεργό</string>
