@@ -94,6 +94,7 @@ object Profiles {
         "volume_bar",
         // The global floating call banner replacing SAIC's (one choice for the car)
         "call_banner_overlay",
+        "hvac_drawer_refused",
         // The state of the moment
         "last_playing", "last_playing_at", "playing_before", "tutorial_pending", "tutorial_shortcuts_seen", "home_choice_pending",
     )

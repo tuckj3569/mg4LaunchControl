@@ -85,7 +85,7 @@ class Prefs(context: Context) {
     var wheelClimateLong by bool("wheel_climate_long", true)
     /** The volume bar at the top in MG4Dash's style over the car's ([app.mg4dash.ui.VolumeBar]); off: the car's own. */
     var volumeBar by bool("volume_bar", true)
-    /** MG4Dash's global floating call banner replacing SAIC's ([app.mg4dash.ui.GlobalCallBanner]); off by default. */
+    /** MG4Dash's global floating call banner replacing SAIC's ([app.mg4dash.ui.GlobalCallBanner]); on by default. */
     var callBannerOverlay by bool("call_banner_overlay", true)
     /** Intermittent A/C taken up on the next trip (#61, default); off: it ends with the trip (#34, 01/12). */
     var acCycleResume by bool("ac_cycle_resume", true)

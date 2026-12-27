@@ -88,6 +88,7 @@ open class LauncherApp : Application() {
         // The brightness is given back once, on entering (HomeSwitcher.afterStockHome), not at each start
         "popup overlay off" -> {
             app.mg4dash.system.HvacPopupOverlay.start(this)
+            app.mg4dash.system.HvacDrawerOverlay.start(this)
             // The wheel's key filter too, if it is still on (#255)
             Thread({ app.mg4dash.system.WheelKeyFilter.ensure(this) }, "wheel-keys-off").start()
         }
@@ -173,6 +174,7 @@ open class LauncherApp : Application() {
         app.mg4dash.system.FogOverlay.start(this)
         // The steering wheel's climate popup on black, its bottom line about the centre button (30/11)
         app.mg4dash.system.HvacPopupOverlay.start(this)
+        app.mg4dash.system.HvacDrawerOverlay.start(this)
         // SystemUI started before the overlays in this boot: restarted once, in P (09/12)
         app.mg4dash.system.SystemUiRace.start(this)
         app.mg4dash.system.StartTimes.mark("overlays")
