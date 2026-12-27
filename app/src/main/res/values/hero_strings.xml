@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The 3D Vehicle page, a build for one car: English only, outside i18n/strings.psv -->
+<!-- The 3D Vehicle and Energy pages, a build for one car: English only, outside i18n/strings.psv -->
 <resources>
     <string name="hero_vehicle" translatable="false">Vehicle</string>
     <string name="hero_media" translatable="false">Media &amp; trip</string>
@@ -50,4 +50,7 @@
     <string name="hero_wheel" translatable="false">Wheel</string>
     <string name="hero_limit" translatable="false">Limit %1$d %%</string>
     <string name="hero_charge_page" translatable="false">Details</string>
+    <string name="hero_battery" translatable="false">Battery</string>
+    <string name="hero_range_left" translatable="false">Range</string>
+    <string name="hero_health" translatable="false">Health</string>
 </resources>

@@ -82,6 +82,14 @@ object FitText {
         later(v) { fit(v) }
     }
 
+    /** Every fitted text under [root] at [by] times its largest size, never under its smallest: a panel put in a narrower room. */
+    fun shrink(root: android.view.View, by: Float) {
+        if (root is android.view.ViewGroup) for (i in 0 until root.childCount) shrink(root.getChildAt(i), by)
+        val v = root as? TextView ?: return
+        val f = v.getTag(app.mg4dash.R.id.fit_text) as? Fit ?: return
+        apply(v, maxOf(f.max * by, f.min), f.min, f.lines, f.wrapBelow?.let { maxOf(it * by, f.min) })
+    }
+
     /**
      * Side by side, at one size (#242): that of the one whose word needs the smallest, whatever the language; the
      * hidden ones do not count. Each is already fitted ([apply]).

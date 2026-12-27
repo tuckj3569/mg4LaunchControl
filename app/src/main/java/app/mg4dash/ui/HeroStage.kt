@@ -20,18 +20,21 @@ import app.mg4dash.showroom.PlugState
 
 /**
  * The 3D Vehicle page's whole screen behind everything else: the 3D car on a surface of its own behind the window, and the car's picture
- * ([CarStage]) in the same place when that cannot be drawn or takes more than [WAIT_3D_MS].
+ * ([CarStage], or [xray] on the Energy page) in the same place when that cannot be drawn or takes more than [WAIT_3D_MS].
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: CarLook, private val style: () -> Unit) : FrameLayout(a) {
-    internal val car3d = Car3dView(a, onTop = false)
+class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: CarLook, private val style: () -> Unit,
+    /** The see-through car of the Energy page, and its own picture. */
+    private val xray: View? = null) : FrameLayout(a) {
+    internal val car3d = Car3dView(a, onTop = false, xray = xray != null)
     /** Over the 3D car until it shows: the studio's colour, and the car's picture once that one is late. */
     internal val fallback = FrameLayout(a)
-    internal val picture = CarStage(a, kit, look) { style() }
+    internal val picture: CarStage by lazy { CarStage(a, kit, look) { style() } }
+    private val still: View get() = xray ?: picture
     /** The finger on the car: over its half of the screen only. */
     internal val touch = View(a)
 
-    private var side = HeroSide.DRIVE
+    private var side = if (xray != null) HeroSide.KEEPER else HeroSide.DRIVE
     private var zoneLeft = 0
     private var zoneWidth = 0
     private var bottomRoom = 0
@@ -42,10 +45,10 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     init {
         fallback.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.BLACK or GLOW, Color.BLACK or BASE))
-        picture.pictureOnly()
-        picture.visibility = View.INVISIBLE
+        if (xray == null) picture.pictureOnly()
+        still.visibility = View.INVISIBLE
         addView(car3d, LayoutParams(-1, -1))
-        fallback.addView(picture, LayoutParams(-1, -1))
+        fallback.addView(still, LayoutParams(-1, -1))
         addView(fallback, LayoutParams(-1, -1))
         addView(touch, LayoutParams(0, -1))
         car3d.onShowing = { choose() }
@@ -74,7 +77,7 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
 
     /** Paint, roof and version as now chosen. */
     internal fun repaint() {
-        picture.refresh()
+        if (xray == null) picture.refresh()
         car3d.paint(look, false)
     }
 
@@ -85,16 +88,17 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     internal fun place(left: Int, width: Int, bottom: Int, animate: Boolean) {
         zoneLeft = left; zoneWidth = width; bottomRoom = bottom
         (touch.layoutParams as LayoutParams).let { if (it.width != width || it.leftMargin != left) { it.width = width; it.leftMargin = left; touch.layoutParams = it } }
-        (picture.layoutParams as LayoutParams).let { if (it.width != width) { it.width = width; it.leftMargin = 0; picture.layoutParams = it } }
-        picture.animate().cancel()
-        if (animate) picture.animate().translationX(left.toFloat()).setDuration(GLIDE_MS).start() else picture.translationX = left.toFloat()
+        (still.layoutParams as LayoutParams).let { if (it.width != width) { it.width = width; it.leftMargin = 0; still.layoutParams = it } }
+        still.animate().cancel()
+        if (animate) still.animate().translationX(left.toFloat()).setDuration(GLIDE_MS).start() else still.translationX = left.toFloat()
         aim(animate)
     }
 
     private fun camera(w: Float, h: Float): Car3dCamera {
         val cx = zoneLeft + zoneWidth / 2f; val room = h - bottomRoom
         val cy = room * .54f
-        return if (side == HeroSide.DRIVE) Car3dCamera.heroFront(cx, cy, zoneWidth * .94f, room) else Car3dCamera.heroRear(cx, cy, zoneWidth * .94f, room)
+        val view = if (xray != null) { if (side == HeroSide.DRIVE) Car3dCamera::xrayFront else Car3dCamera::xrayRear } else if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
+        return view(cx, cy, zoneWidth * .94f, room)
     }
 
     private fun aim(animate: Boolean) {
@@ -114,12 +118,12 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
         if (car3d.showing) {
             waited = false
             fallback.animate().alpha(0f).setDuration(180).withEndAction { if (car3d.showing) fallback.visibility = View.GONE }.start()
-            picture.still()
+            if (xray == null) picture.still()
             return
         }
         fallback.animate().cancel(); fallback.alpha = 1f; fallback.visibility = View.VISIBLE
         val late = car3d.failed || waited
-        picture.visibility = if (late) View.VISIBLE else View.INVISIBLE
+        still.visibility = if (late) View.VISIBLE else View.INVISIBLE
         if (!late && isAttachedToWindow) postDelayed(wait, WAIT_3D_MS)
     }
 
@@ -128,13 +132,13 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
 
     internal fun follow(speedKmh: Float?, reverse: Boolean, signal: CarMotion.Signal, braking: Boolean) {
         car3d.follow(speedKmh, reverse, signal, braking)
-        if (picture.visibility == View.VISIBLE && !car3d.showing) picture.follow(speedKmh, reverse, signal, braking)
+        if (xray == null && picture.visibility == View.VISIBLE && !car3d.showing) picture.follow(speedKmh, reverse, signal, braking)
     }
 
-    internal fun lit(on: Boolean) { car3d.lightsOn = on; picture.lights.lightsOn = on }
+    internal fun lit(on: Boolean) { car3d.lightsOn = on; if (xray == null) picture.lights.lightsOn = on }
     internal fun windows(now: List<Float?>) { car3d.windows(now); picture.car.showWindows(now[0], now[2]) }
-    internal fun plugged(state: PlugState) { if (state.connected != null) car3d.plug(state); picture.plug.update(state) }
-    internal fun still() { car3d.still(); picture.still() }
+    internal fun plugged(state: PlugState) { if (state.connected != null) car3d.plug(state); if (xray == null) picture.plug.update(state) }
+    internal fun still() { car3d.still(); if (xray == null) picture.still() }
 
     internal companion object {
         /** The studio, darkest away from the car. */

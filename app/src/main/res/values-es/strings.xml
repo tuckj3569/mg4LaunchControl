@@ -887,7 +887,7 @@
     <string name="st_check_updates">Buscar actualizaciones</string>
     <string name="st_car_note">Las mismas ventanas se abren con una pulsación larga en su tarjeta, en la pantalla de inicio.</string>
     <string name="st_car_3d">Coche en 3D</string>
-    <string name="st_car_3d_desc">En la página Vehículo, en lugar de la imagen. Arrástralo para girarlo, tócalo para cambiar de vista. Un solo diseño de llantas, sin decoraciones.</string>
+    <string name="st_car_3d_desc">En las páginas Vehículo y Energía, en lugar de la imagen. Arrástralo para girarlo, tócalo para cambiar de vista. Un solo diseño de llantas, sin decoraciones.</string>
     <string name="wc_sensor_short">Solo la ventanilla del conductor indica su posición.</string>
     <string name="sm_on">sí</string>
     <string name="sm_off">no</string>

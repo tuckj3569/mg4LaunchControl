@@ -45,7 +45,9 @@ abstract class PageActivity : AppCompatActivity() {
         private set
     private fun wantsSimple() = simpleLayout(app.mg4dash.system.Prefs(this))
     private var builtRight = false
-    private fun layoutChanged() = simple != wantsSimple() || (simple && builtRight != Dock.rightSide(this))
+    /** The 3D car switched on or off in the settings meanwhile. */
+    private var builtDark = false
+    private fun layoutChanged() = simple != wantsSimple() || builtDark != alwaysDark || (simple && builtRight != Dock.rightSide(this))
 
     /** Auto mode: day / night switch (lights) while the page is open. */
     private val themeWatch = object : Runnable {
@@ -81,6 +83,7 @@ abstract class PageActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         if (app.mg4dash.system.Maintenance.closeIfOn(this)) { closedForMaintenance = true; return }
         simple = wantsSimple()
+        builtDark = alwaysDark
         builtRight = simple && Dock.rightSide(this)
         Themes.apply(this)
         themeSig = Themes.signature(this)

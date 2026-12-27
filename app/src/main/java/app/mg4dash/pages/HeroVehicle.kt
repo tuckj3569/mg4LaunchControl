@@ -4,8 +4,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,6 +31,7 @@ import app.mg4dash.ui.FitText
 import app.mg4dash.ui.GaugeHost
 import app.mg4dash.ui.GaugePlace
 import app.mg4dash.ui.GaugeSet
+import app.mg4dash.ui.HeroBoard
 import app.mg4dash.ui.HeroGlass
 import app.mg4dash.ui.HeroKeeperPanel
 import app.mg4dash.ui.HeroMedia
@@ -41,7 +40,6 @@ import app.mg4dash.ui.HeroSideController
 import app.mg4dash.ui.HeroStage
 import app.mg4dash.ui.Kit
 import app.mg4dash.ui.SimpleDrivingPage
-import app.mg4dash.ui.SwipeBox
 import app.mg4dash.ui.Windows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -55,9 +53,7 @@ import java.util.Locale
  * with a swipe or their icon. [VehicleActivity] owns the polling and the commands, as for its other layouts, and gives the pages
  * it already has ([more]).
  */
-internal class HeroVehicle(private val a: VehicleActivity, internal val stage: HeroStage, private val style: () -> Unit, more: List<Page>) : GaugeHost {
-    internal class Page(val icon: Int, val title: Int, val view: View)
-
+internal class HeroVehicle(private val a: VehicleActivity, internal val stage: HeroStage, private val style: () -> Unit, more: List<HeroBoard.Page>) : GaugeHost {
     private val k = Kit(a)
     private val prefs = Prefs(a)
     internal val controller = HeroSideController()
@@ -206,47 +202,19 @@ internal class HeroVehicle(private val a: VehicleActivity, internal val stage: H
 
     /** [more]'s last page goes under the tyres. */
     internal val pages = listOfNotNull(
-        Page(R.drawable.ic_car, R.string.hero_vehicle, vehicle()),
-        Page(R.drawable.ic_music, R.string.hero_media, mediaAndState()),
-        gauges?.let { Page(R.drawable.ic_cluster_gauge, R.string.sg_gauges, it) },
-        Page(R.drawable.ic_sc_clim, R.string.hero_keeper, keeper.keeper),
-        Page(R.drawable.ic_fan, R.string.hero_climate, keeper.climate),
-        Page(R.drawable.ic_bolt, R.string.hero_charge, keeper.charging),
-    ) + more.dropLast(1) + more.last().let { Page(it.icon, it.title, wheels(it.view)) }
+        HeroBoard.Page(R.drawable.ic_car, R.string.hero_vehicle, vehicle()),
+        HeroBoard.Page(R.drawable.ic_music, R.string.hero_media, mediaAndState()),
+        gauges?.let { HeroBoard.Page(R.drawable.ic_cluster_gauge, R.string.sg_gauges, it) },
+        HeroBoard.Page(R.drawable.ic_sc_clim, R.string.hero_keeper, keeper.keeper),
+        HeroBoard.Page(R.drawable.ic_fan, R.string.hero_climate, keeper.climate),
+        HeroBoard.Page(R.drawable.ic_bolt, R.string.hero_charge, keeper.charging),
+    ) + more.dropLast(1) + more.last().let { HeroBoard.Page(it.icon, it.title, wheels(it.view)) }
 
-    private val title = k.title("")
-    private val holder = FrameLayout(a)
-    private val icons = pages.mapIndexed { i, p ->
-        ImageView(a).apply {
-            setImageResource(p.icon); scaleType = ImageView.ScaleType.FIT_CENTER
-            val s = k.dp(11); setPadding(k.dp(4), s, k.dp(4), s)
-            contentDescription = a.getString(p.title); isClickable = true; isFocusable = true
-            setOnClickListener { open(i) }
-        }
-    }
-    internal val card = SwipeBox(a, vertical = false) { open(Math.floorMod(index + it, pages.size)) }
-    internal var index = 0
-        private set
-
-    /** The page [i], from the side the finger brings it from. */
-    internal fun open(i: Int) {
-        val by = Integer.signum(i - index)
-        index = i
-        title.text = a.getString(pages[i].title).uppercase(Locale.getDefault())
-        pages.forEachIndexed { n, p -> p.view.animate().cancel(); p.view.translationX = 0f; p.view.alpha = 1f; p.view.visibility = if (n == i) View.VISIBLE else View.INVISIBLE }
-        if (by != 0 && shown) pages[i].view.let { v ->
-            v.translationX = by * k.dp(48).toFloat(); v.alpha = 0f
-            v.animate().translationX(0f).alpha(1f).setDuration(180).start()
-        }
-        icons.forEachIndexed { n, v ->
-            v.isSelected = n == i
-            v.setColorFilter(k.color(if (n == i) R.color.text_value else R.color.text_sub)); v.alpha = if (n == i) 1f else .55f
-            v.background = if (n == i) HeroGlass.tile(a, false) else null
-        }
-        showGauges()
-    }
-
-    private fun openPage(title: Int) { pages.indexOfFirst { it.title == title }.takeIf { it >= 0 }?.let(::open) }
+    private val board: HeroBoard by lazy { HeroBoard(a, stage, pages, pill).apply { opened = ::showGauges } }
+    internal val card get() = board.card
+    internal val index get() = board.index
+    internal fun open(i: Int) = board.open(i)
+    private fun openPage(title: Int) = board.openPage(title)
 
     /** A gauge reads the car only while it is seen. */
     private fun showGauges() { gauges?.shown(shown && pages[index].view === gauges) }
@@ -262,42 +230,10 @@ internal class HeroVehicle(private val a: VehicleActivity, internal val stage: H
         gears.forEachIndexed { i, g -> addView(g, k.lp(-2, -2, l = if (i > 0) 18 else 0)) }
         addView(battery, k.lp(-2, -2, l = 24))
     }
-    /** The room left for the car, beside the card and over the bar. */
-    private val room = FrameLayout(a)
 
-    override val middle: View get() = room
+    override val middle: View get() = board.room
 
-    fun mount(body: LinearLayout) {
-        // The studio behind the whole page, the bar included
-        val content = a.findViewById<ViewGroup>(android.R.id.content)
-        content.getChildAt(0).background = null
-        content.addView(stage, 0, FrameLayout.LayoutParams(-1, -1))
-
-        val inside = k.column().apply {
-            background = HeroGlass.of(a)
-            setPadding(k.dp(20), k.dp(16), k.dp(20), k.dp(10))
-            addView(title, k.lp(-1, -2))
-            for (p in pages) holder.addView(p.view, FrameLayout.LayoutParams(-1, -1))
-            addView(holder, k.lp(-1, 0, 1f, t = 12))
-            addView(k.row().also { r -> icons.forEach { r.addView(it, k.lp(0, -1, 1f)) } }, k.lp(-1, k.dp(48), t = 10))
-        }
-        card.addView(inside, FrameLayout.LayoutParams(-1, -1))
-        body.gravity = Gravity.CENTER_VERTICAL
-        body.addView(card, k.lp(k.dp(CARD_W), k.dp(CARD_H)))
-        room.addView(pill, FrameLayout.LayoutParams(-2, k.dp(PILL), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        body.addView(room, k.lp(0, -1, 1f, l = 8))
-        room.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (l != ol || t != ot || r != or || b != ob) room.post { aim(false) } }
-        open(0)
-        start()
-    }
-
-    /** The car in the room left, over the pill. */
-    private fun aim(animate: Boolean) {
-        if (room.width <= 0 || stage.height <= 0) return
-        val at = IntArray(2).also(room::getLocationInWindow); val here = IntArray(2).also(stage::getLocationInWindow)
-        val left = at[0] - here[0]; val bottom = at[1] - here[1] + room.height - k.dp(PILL)
-        stage.place(left, room.width, stage.height - bottom, animate)
-    }
+    fun mount(body: LinearLayout) { board.mount(body); start() }
 
     // ── Following the car ──
 
@@ -406,9 +342,6 @@ internal class HeroVehicle(private val a: VehicleActivity, internal val stage: H
     override fun refreshGauges() { gauges?.refreshOptions() }
 
     internal companion object {
-        const val CARD_W = 440
-        const val CARD_H = 480
-        private const val PILL = 52
         private const val ASK_MS = 3_000L
         private const val POWER_MS = 500L
         /** Full width of the regeneration's stream, kW. */

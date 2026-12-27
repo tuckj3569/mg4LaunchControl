@@ -887,7 +887,7 @@
     <string name="st_check_updates">Cerca aggiornamenti</string>
     <string name="st_car_note">Le stesse finestre si aprono con una pressione lunga sulla loro scheda, nella home.</string>
     <string name="st_car_3d">Auto in 3D</string>
-    <string name="st_car_3d_desc">Nella pagina Veicolo, al posto dell\'immagine. Trascinala per girarla, toccala per cambiare vista. Un solo tipo di cerchi, senza livree.</string>
+    <string name="st_car_3d_desc">Nelle pagine Veicolo ed Energia, al posto dell\'immagine. Trascinala per girarla, toccala per cambiare vista. Un solo tipo di cerchi, senza livree.</string>
     <string name="wc_sensor_short">Solo il finestrino del guidatore indica la posizione.</string>
     <string name="sm_on">sì</string>
     <string name="sm_off">no</string>

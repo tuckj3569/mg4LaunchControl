@@ -15,7 +15,9 @@ import java.nio.ByteOrder
 internal class Car3dModel(val parts: List<Part>, val vertices: ByteBuffer, val indices: ByteBuffer, val unit: Float) {
     /** What a draw is made of; the lights are drawn only while lit. */
     enum class Use(val light: Boolean = false) {
-        PAINT, ROOF, PARTS, FRONT_LENS, REAR_LENS, HEADLIGHT(true), DAYTIME(true), TAIL(true), BRAKE(true), INDICATOR(true)
+        PAINT, ROOF, PARTS, FRONT_LENS, REAR_LENS, HEADLIGHT(true), DAYTIME(true), TAIL(true), BRAKE(true), INDICATOR(true),
+        /** Inside the X-ray car only (car3d_xray.bin): plain parts, two see-through ones, the battery's cells, what power or water runs in. */
+        METAL, SOLID, HOUSING, FRAME, CELL, DRIVE, WINDING, AC, DC, COLD, WARM
     }
 
     /** [count] indices from [index], their vertices counted from [vertex]. */
@@ -32,11 +34,17 @@ internal class Car3dModel(val parts: List<Part>, val vertices: ByteBuffer, val i
         private const val MAGIC = 0x4334474D   // "MG4C"
         private const val VERSION = 1
         private const val ASSET = "showroom/car3d.bin"
+        private const val INSIDE = "showroom/car3d_xray.bin"
 
-        private var kept = SoftReference<Car3dModel>(null)
+        private val kept = HashMap<String, SoftReference<Car3dModel>>()
 
         /** Read once and kept while there is room. Not on the main thread: 2 MB to unpack. */
-        @Synchronized fun get(c: Context): Car3dModel = kept.get() ?: c.assets.open(ASSET).use(::read).also { kept = SoftReference(it) }
+        fun get(c: Context): Car3dModel = get(c, ASSET)
+
+        /** What the X-ray car has inside, packed by scripts/car3d_xray_pack.py: its frame, battery, motor, cables and suspension. */
+        fun inside(c: Context): Car3dModel = get(c, INSIDE)
+
+        @Synchronized private fun get(c: Context, asset: String): Car3dModel = kept[asset]?.get() ?: c.assets.open(asset).use(::read).also { kept[asset] = SoftReference(it) }
 
         fun read(from: InputStream): Car3dModel {
             val all = from.readBytes()

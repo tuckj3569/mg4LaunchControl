@@ -109,16 +109,25 @@ internal data class Car3dCamera(
         /** Rear left, with the charge port, the nose towards the card as well. */
         fun heroRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_REAR_YAW, -10.5f, cx, cy, room, h)
 
-        private fun hero(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float): Car3dCamera {
+        /** The X-ray car from its left, a little behind and well above: the battery and the motor in full view. */
+        fun xrayRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_XRAY_REAR_YAW, -21f, cx, cy, room, h, 1.22f)
+
+        /** Its other side: from the front left. */
+        fun xrayFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_XRAY_FRONT_YAW, -19f, cx, cy, room, h, 1.22f)
+
+        /** [tight]: how much of the height it may take, above what is counted for it. */
+        private fun hero(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float, tight: Float = .92f): Car3dCamera {
             val yaw = Math.toRadians(yawDeg.toDouble()).toFloat(); val p = Math.toRadians(pitchDeg.toDouble()).toFloat()
             val along = LENGTH * kotlin.math.abs(sin(yaw)) + BREADTH * kotlin.math.abs(cos(yaw))
             val tall = TALL * cos(p) + along * sin(-p) * NEARER + ROOM
-            return Car3dCamera(yaw, p, HERO_DISTANCE, min(room / (along + 2 * ROOM), h * .92f / tall), cx, cy)
+            return Car3dCamera(yaw, p, HERO_DISTANCE, min(room / (along + 2 * ROOM), h * tight / tall), cx, cy)
         }
 
         /** From one to the other along its left side. */
         const val HERO_FRONT_YAW = 130f
         const val HERO_REAR_YAW = 214f
+        const val HERO_XRAY_REAR_YAW = 203f
+        const val HERO_XRAY_FRONT_YAW = 142f
         private const val HERO_DISTANCE = 8.4f
 
         /** The car, and the room left round it, metres. */

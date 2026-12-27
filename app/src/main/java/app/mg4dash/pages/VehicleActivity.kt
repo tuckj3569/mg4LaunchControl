@@ -158,11 +158,11 @@ class VehicleActivity : PageActivity() {
         }
         val mg4Control = if (!mg4ControlInstalled(this)) null else app.mg4dash.ui.HeroGlass.chip(kit, this, getString(R.string.vh_mg4control)) { Apps.open(this, Apps.MG4_CONTROL, "MG4 Control") }.apply { minHeight = kit.dp(52) }
         hero = HeroVehicle(this, scene, style, listOf(
-            HeroVehicle.Page(R.drawable.ic_sc_mode, R.string.hero_drive, bare(driveCard(), regenCard())),
-            HeroVehicle.Page(R.drawable.ic_sc_adas, R.string.hero_aids, aids),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_mode, R.string.hero_drive, bare(driveCard(), regenCard())),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_adas, R.string.hero_aids, aids),
             // The odometer and the temperature are on the media's page
-            HeroVehicle.Page(R.drawable.ic_battery, R.string.hero_range, bare(rangeCard(), todayCard(), tilePairs(speed to charge).first())),
-            HeroVehicle.Page(R.drawable.ic_settings, R.string.hero_tyres, bare(*listOfNotNull(unitCard(), mg4Control).toTypedArray())),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_battery, R.string.hero_range, bare(rangeCard(), todayCard(), tilePairs(speed to charge).first())),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_settings, R.string.hero_tyres, bare(*listOfNotNull(unitCard(), mg4Control).toTypedArray())),
         )).also { it.mount(body) }
         for (t in listOf(steering, brake, cruise, lane, aeb, tsr, udw, speed, charge)) t.view.background = app.mg4dash.ui.HeroGlass.tile(this, false)
     }
@@ -215,8 +215,6 @@ class VehicleActivity : PageActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 launch {
-                    // Changed in the settings meanwhile: another page altogether
-                    if (app.mg4dash.system.Prefs(this@VehicleActivity).car3d != (hero != null)) { recreate(); return@launch }
                     simpleView?.shown(true)
                     try { kotlinx.coroutines.awaitCancellation() } finally { simpleView?.shown(false) }
                 }

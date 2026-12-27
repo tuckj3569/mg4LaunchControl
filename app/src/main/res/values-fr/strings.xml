@@ -887,7 +887,7 @@
     <string name="st_check_updates">Rechercher les mises à jour</string>
     <string name="st_car_note">Les mêmes fenêtres s\'ouvrent par un appui long sur leur carte, sur l\'accueil.</string>
     <string name="st_car_3d">Voiture en 3D</string>
-    <string name="st_car_3d_desc">Sur la page Véhicule, à la place de l\'image. Glissez dessus pour la tourner, touchez-la pour changer de vue. Un seul modèle de jantes, sans livrée.</string>
+    <string name="st_car_3d_desc">Sur les pages Véhicule et Énergie, à la place de l\'image. Glissez dessus pour la tourner, touchez-la pour changer de vue. Un seul modèle de jantes, sans livrée.</string>
     <string name="wc_sensor_short">Seule la vitre conducteur donne sa position.</string>
     <string name="sm_on">oui</string>
     <string name="sm_off">non</string>

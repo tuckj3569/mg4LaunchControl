@@ -69,7 +69,7 @@ class Car3dTest {
             "indicators_left", "indicators_right", "mirror_indicator_left", "mirror_indicator_right"))
             assertTrue(n, n in names)
         val uses = m.parts.flatMap { it.draws }.map { it.use }.toSet()
-        assertEquals("every material", Car3dModel.Use.entries.toSet(), uses)
+        assertEquals("every material but the X-ray car's own", Car3dModel.Use.entries.filter { it <= Car3dModel.Use.INDICATOR }.toSet(), uses)
         val vertices = m.vertices.capacity() / Car3dModel.VERTEX_BYTES
         val index = m.indices.duplicate().order(m.indices.order()).asShortBuffer()
         var triangles = 0

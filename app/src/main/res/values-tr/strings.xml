@@ -887,7 +887,7 @@
     <string name="st_check_updates">Güncellemeleri denetle</string>
     <string name="st_car_note">Aynı pencereler ana ekranda kartlarına uzun basınca da açılır.</string>
     <string name="st_car_3d">3B araç</string>
-    <string name="st_car_3d_desc">Araç sayfasında, resmin yerine. Döndürmek için sürükleyin, görünümü değiştirmek için dokunun. Tek jant tasarımı, kaplama yok.</string>
+    <string name="st_car_3d_desc">Araç ve Enerji sayfalarında, resmin yerine. Döndürmek için sürükleyin, görünümü değiştirmek için dokunun. Tek jant tasarımı, kaplama yok.</string>
     <string name="wc_sensor_short">Yalnızca sürücü camı konumunu bildirir.</string>
     <string name="sm_on">açık</string>
     <string name="sm_off">kapalı</string>

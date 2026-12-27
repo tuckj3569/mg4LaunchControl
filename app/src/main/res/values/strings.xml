@@ -887,7 +887,7 @@
     <string name="st_check_updates">Check for updates</string>
     <string name="st_car_note">The same windows open with a long press on their card, on the home screen.</string>
     <string name="st_car_3d">3D car</string>
-    <string name="st_car_3d_desc">On the Vehicle page, instead of the picture. Drag it to turn it, tap it to change the view. One wheel design, no liveries.</string>
+    <string name="st_car_3d_desc">On the Vehicle and Energy pages, instead of the picture. Drag it to turn it, tap it to change the view. One wheel design, no liveries.</string>
     <string name="wc_sensor_short">Only the driver\'s window reports its position.</string>
     <string name="sm_on">on</string>
     <string name="sm_off">off</string>

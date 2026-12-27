@@ -12,6 +12,7 @@ import app.mg4dash.showroom.TyreStatus
 import app.mg4dash.system.Prefs
 import app.mg4dash.ui.GaugePlace
 import app.mg4dash.ui.GaugeSet
+import app.mg4dash.ui.HeroBoard
 import app.mg4dash.ui.HeroSide
 import app.mg4dash.ui.HeroSideController
 import app.mg4dash.ui.SimpleDrivingPage
@@ -101,7 +102,7 @@ class HeroVehicleTest {
                 assertNull(a.simpleView)
                 assertEquals(1, all(a.window.decorView, Car3dView::class.java).size)
                 assertEquals("the car over the whole page", 1920, hero.stage.width); assertEquals(720, hero.stage.height)
-                assertEquals(HeroVehicle.CARD_W, hero.card.width); assertEquals(HeroVehicle.CARD_H, hero.card.height)
+                assertEquals(HeroBoard.CARD_W, hero.card.width); assertEquals(HeroBoard.CARD_H, hero.card.height)
                 assertTrue(hero.stage.car3d.currentCamera!!.cx > hero.card.right + 200)
                 assertFalse(Themes.isLight(a)); assertTrue("the others keep theirs", Themes.isLight(ctx))
             }

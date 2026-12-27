@@ -34,7 +34,7 @@ import kotlin.math.exp
  * nothing to show, or if the head unit cannot draw it, [showing] is false and the picture stays.
  */
 @SuppressLint("ViewConstructor")
-internal class Car3dView(context: Context, private val onTop: Boolean = true) : SurfaceView(context), SurfaceHolder.Callback {
+internal class Car3dView(context: Context, private val onTop: Boolean = true, private val xray: Boolean = false) : SurfaceView(context), SurfaceHolder.Callback {
     /** The 3D car is on the screen, or no longer is: the picture under it goes, or comes back. */
     var onShowing: ((Boolean) -> Unit)? = null
     var showing = false
@@ -90,6 +90,8 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
             PaintShop.Finish.SATIN -> .45f to .35f; PaintShop.Finish.MATTE -> .1f to .15f
         }
         this.look = Car3dShot.Look(c, if (black) floatArrayOf(.004f, .004f, .005f) else c, metal, gloss, light, this.look.floor)
+        // Light goes through the X-ray car: no shadow of it, nor its colour on the floor
+        if (xray) { wake(); return }
         // The floor's texture takes a moment to work out: away from the main thread, the car first
         Thread {
             val floor = try { CarFloor.texture(light, p.hex) } catch (_: Throwable) { null }
@@ -131,6 +133,23 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
     }
 
     fun plug(state: PlugState) { if (state != plug) { plug = state; wake() } }
+
+    // ── The X-ray car ──
+
+    private var charge = 0f
+    private var limit: Float? = null
+    private var heat = false
+    private var fast = false
+    private var drive = 0f
+    private var run = 0f
+
+    /** The battery's [charge] and [limit] (0 to 1), its [heat]ing, a [fast] charge or not, and [drive]: 1 all the power to the wheels, below 0 back from them. */
+    fun energy(charge: Float, limit: Float?, heat: Boolean, fast: Boolean, drive: Float) {
+        val to = drive.coerceIn(-1f, 1f).let { if (abs(it) < .02f) 0f else it }
+        if (charge == this.charge && limit == this.limit && heat == this.heat && fast == this.fast && to == this.drive) return
+        this.charge = charge; this.limit = limit; this.heat = heat; this.fast = fast; this.drive = to
+        wake()
+    }
 
     // ── MG4 Hero ──
 
@@ -310,6 +329,10 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
             if (power != 0f) phase = (phase + dt * (.5f + abs(power))) % 1f
             if (plug?.flowing == true) phase = (phase + dt * .4f) % 1f
         }
+        if (xray && (plug?.flowing == true || drive != 0f || heat)) {
+            run = (run + dt * if (plug?.flowing == true) CHARGE_MPS else .3f + abs(drive)) % Car3dScene.RUN_PERIOD
+            busy = true
+        }
         if (plug?.flowing == true) { flow = (flow + dt * if (plug?.mode == PlugMode.V2L) -FLOW else FLOW).let { it - kotlin.math.floor(it) }; busy = true }
         return busy
     }
@@ -321,11 +344,13 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
         val right = hazard || lit && signal != CarMotion.Signal.LEFT
         val connected = plug?.takeIf { it.connected == true }
         val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
-            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, look.paint)
+            left, right, soc, if (connected == null || xray) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, if (xray) SHELL else look.paint)
         return Car3dShot(width.toFloat(), height.toFloat(), camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat()),
             Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
             connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },
-            backdrop, fx, cabin, coat)
+            backdrop, fx, cabin, coat,
+            if (!xray) null else Car3dShot.Xray(charge, limit, heat, if (connected?.flowing != true) 0 else if (connected.mode == PlugMode.V2L) -1 else 1, fast,
+                if (connected?.flowing == true) 0f else drive, run))
     }
 
     // ── Its surface ──
@@ -343,7 +368,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
         lateinit var mine: Car3dDrawer
         // Said from its thread: one closed meanwhile has no say in the one there now
         fun said(what: () -> Unit) { main.post { if (drawer === mine) what() } }
-        mine = Car3dDrawer(context.applicationContext, opaque = !onTop, first = { said { showing = true } },
+        mine = Car3dDrawer(context.applicationContext, opaque = !onTop, xray = xray, first = { said { showing = true } },
             // Without smooth edges of its own, drawn twice as large; too slow, not so large, then smaller than the screen
             plain = { said { sized(TWICE) } }, slow = { said { sized(if (detail > 1f) 1f else LESS) } },
             broken = { e -> said { Log.w(TAG, "not drawn here, the picture stays: $e"); giveUp() } })
@@ -382,6 +407,10 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
         /** Across the whole view: a little more than half a turn. */
         private val TURN = Math.toRadians(220.0).toFloat()
         private const val FLOW = .55f
+        /** How fast a charge runs in the X-ray car's cables, metres a second. */
+        private const val CHARGE_MPS = .45f
+        /** What its shell throws on the floor (linear light). */
+        private val SHELL = floatArrayOf(.02f, .10f, .28f)
         /** A window goes right down in this long (its last read place is caught up with, never ahead of it). */
         private const val WINDOW_S = 1.2f
         /** On a head unit too slow for it: fewer pixels. */
@@ -412,7 +441,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true) : 
  * [first]: the first picture is on the screen. [plain]: the head unit has no smooth edges. [slow]: pictures take too long, a smaller
  * surface is wanted.
  */
-internal class Car3dDrawer(private val context: Context, private val opaque: Boolean = false, private val first: () -> Unit, private val plain: () -> Unit, private val slow: () -> Unit, private val broken: (Throwable) -> Unit) {
+internal class Car3dDrawer(private val context: Context, private val opaque: Boolean = false, private val xray: Boolean = false, private val first: () -> Unit, private val plain: () -> Unit, private val slow: () -> Unit, private val broken: (Throwable) -> Unit) {
     private val thread = GuardedThread("car3d") { fail(it) }.apply { start() }
     private val handler = Handler(thread.looper)
     private val next = AtomicReference<Car3dShot?>()
@@ -506,7 +535,7 @@ internal class Car3dDrawer(private val context: Context, private val opaque: Boo
         out = EGL14.eglCreateWindowSurface(display, c, surface, intArrayOf(EGL14.EGL_NONE), 0)
         check(out != EGL14.EGL_NO_SURFACE) { "no surface: ${EGL14.eglGetError()}" }
         check(EGL14.eglMakeCurrent(display, out, out, gl)) { "not made current: ${EGL14.eglGetError()}" }
-        scene = Car3dScene(Car3dModel.get(context))
+        scene = Car3dScene(Car3dModel.get(context), if (xray) Car3dModel.inside(context) else null)
         smooth = IntArray(1).also { EGL14.eglGetConfigAttrib(display, c, EGL14.EGL_SAMPLES, it, 0) }[0]
         if (smooth < 2 && asked == 0) plain()
     }
