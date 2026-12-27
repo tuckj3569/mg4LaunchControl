@@ -2,10 +2,8 @@ package app.mg4dash.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
 import app.mg4dash.R
@@ -35,16 +33,15 @@ enum class GaugeKind(val id: Int, val titleRes: Int) {
 /**
  * The simple gauges of the Vehicle page: one arc, one big value and two facts under it, the four tyres, or those of the drive's
  * energy ([EnergyGauges]). In the colours of
- * the gauges' look ([GaugeLook]); nothing written under 20 sp, and only the value moves. The same ones on the 7" [cluster], in
+ * the gauges' look ([GaugeLook]), straight on their card; nothing written under 20 sp, and only the value moves. The same ones on the 7" [cluster], in
  * its small square and straight on the instruments' own black.
  */
 class SimpleGaugeView(context: Context, private val cluster: Boolean = false) : View(context) {
-    /** The page it is drawn on, and the look as given, before it was made for that page. */
-    internal val page = if (cluster) ClusterGaugeView.CLUSTER_BG else Themes.color(context, R.color.bg_bottom)
+    /** The colour it is drawn on, its card's, and the look as given, before it was made for it. */
+    internal val page = if (cluster) ClusterGaugeView.CLUSTER_BG else simplePaneColour(context)
     private var asked: DriftGaugeThemes.ResolvedTheme? = null
-    private val edges = EdgeFade()
     var kind = GaugeKind.CONSUMPTION; set(v) { if (field != v) { field = v; energy.reset(); describe(); invalidate() } }
-    var theme = DriftGaugeThemes.onPage(GaugeLook().theme(Gauge.CONSUMPTION, null), page); set(v) { if (asked != v) { asked = v; field = DriftGaugeThemes.onPage(v, page); back = null; invalidate() } }
+    var theme = DriftGaugeThemes.onPage(GaugeLook().theme(Gauge.CONSUMPTION, null), page); set(v) { if (asked != v) { asked = v; field = DriftGaugeThemes.onPage(v, page); invalidate() } }
     var snapshot = ClusterSnapshot(); set(v) { if (field != v) { field = v; describe(); invalidate() } }
 
     internal val d = if (cluster) 1f else resources.displayMetrics.density
@@ -56,13 +53,10 @@ class SimpleGaugeView(context: Context, private val cluster: Boolean = false) : 
     internal val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val regular = Typeface.create("sans-serif", Typeface.NORMAL)
     private val r = RectF()
-    private var back: LinearGradient? = null
     private val energy = EnergyGauges(this)
     private val strip = GaugeStrip(context, d, sp)
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES; describe() }
-
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { back = null }
 
     /** The value, its unit, where the arc goes to (0 to 1), its colour, the two facts under it. */
     private class Shown(val value: String, val unit: String, val to: Float, val colour: Int, val facts: List<Pair<String, String>>)
@@ -83,8 +77,8 @@ class SimpleGaugeView(context: Context, private val cluster: Boolean = false) : 
                     listOf(text(R.string.cluster_lbl_trip) to cons(s.tripAvgPer100), text(R.string.wc_power) to power(s.powerKw).let { "${it.first} ${it.second}" }))
             }
             else -> {
-                val soc = s.socPercent
-                Shown(soc?.roundToInt()?.toString() ?: "—", "%", ((soc ?: 0f) / 100f).coerceIn(0f, 1f), when { soc == null || soc > 20f -> theme.regen; soc > 10f -> theme.boost; else -> theme.redline },
+                val soc = s.socPercent?.takeIf { it.isFinite() }
+                Shown(soc?.roundToInt()?.toString() ?: "—", "%", ((soc ?: 0f) / 100f).coerceIn(0f, 1f), when { soc == null || soc > 20f -> theme.charge; soc > 10f -> theme.boost; else -> theme.redline },
                     listOf(text(R.string.cluster_lbl_range) to (s.rangeKm?.let { "${Units.dist(context, it.toFloat()).roundToInt()} ${Units.distUnit(context)}" } ?: "—"),
                         "12 V" to (s.battery12V?.let { String.format(locale, "%.1f V", it) } ?: "—")))
             }
@@ -109,10 +103,6 @@ class SimpleGaugeView(context: Context, private val cluster: Boolean = false) : 
             return c.restore()
         }
         val w = width.toFloat(); val h = height.toFloat(); if (w < 40 * d || h < 40 * d) return
-        edges.draw(c, w, h) {
-            fill.shader = back ?: LinearGradient(0f, 0f, 0f, h, theme.wellTop, theme.wellBottom, Shader.TileMode.CLAMP).also { back = it }
-            c.drawRect(0f, 0f, w, h, fill); fill.shader = null
-        }
         gauge(c, w, h)
     }
 

@@ -80,6 +80,9 @@ internal object ClusterHardware {
     private const val MG4LINK_YIELD_ACTION = "com.allgo.app.androidauto.CLUSTER_YIELD"
     private val READY_AREAS = intArrayOf(0, AREA_GLOBAL)
 
+    /** The simulated car's cluster page (tests and the emulator). */
+    @Volatile internal var simTab: Int? = ClusterTab.NAVIGATION.value
+
     /** Finds the physical cluster display (Display #1 on MG4), or null if none is attached. */
     fun findClusterDisplay(context: Context): Display? {
         val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return null
@@ -100,7 +103,7 @@ internal object ClusterHardware {
      * then legacy VPM on SWI133.
      */
     fun readClusterTab(): Int? {
-        if (BuildConfig.MOCK) return ClusterTab.NAVIGATION.value
+        if (BuildConfig.MOCK) return simTab
         readTabVendor()?.let { return it }
         CarProps.readIntArea(ClusterPolicy.PROP_CLUSTER_TAB, AREA_GLOBAL)?.takeIf { it in 0..7 }?.let { return it }
         CarProps.getInt(ClusterPolicy.PROP_CLUSTER_TAB)?.takeIf { it in 0..7 }?.let { return it }

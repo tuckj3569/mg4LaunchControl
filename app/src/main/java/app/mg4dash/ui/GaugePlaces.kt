@@ -34,14 +34,13 @@ class GaugeSet(internal val prefs: Prefs) {
 
     fun spot(place: GaugePlace) = GaugeSpot(this, place)
 
-    /** Everything about the gauges and the buttons' colour that goes with them, to come back to. */
-    data class Saved(val places: Set<GaugePlace>, val gauges: List<Gauge>, val shown: List<Gauge?>, val look: GaugeLook, val home: Int)
+    /** Everything about the gauges, to come back to. */
+    data class Saved(val places: Set<GaugePlace>, val gauges: List<Gauge>, val shown: List<Gauge?>, val look: GaugeLook)
     var all: Saved
-        get() = Saved(places, gauges, GaugePlace.entries.map { spot(it).left }, look, prefs.themeAccent)
+        get() = Saved(places, gauges, GaugePlace.entries.map { spot(it).left }, look)
         set(v) {
             places = v.places; gauges = v.gauges; look = v.look
             GaugePlace.entries.forEachIndexed { i, p -> spot(p).now = v.shown[i] }
-            if (prefs.themeAccent != v.home) prefs.themeAccent = v.home
         }
 
     /** What an earlier version had in [p]: it stays there, the big dial and what is no longer there as the first one. */

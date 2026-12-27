@@ -125,6 +125,9 @@ object ClusterPolicy {
         if (!on || maintenance || !screenOn || gearRaw == GEAR_REVERSE || tab != ClusterTab.NAVIGATION) null
         else if (charging) ClusterGaugeKind.CHARGING else gauge
 
+    /** How long the gauge stays away after failing [failures] times in a row: a little, then longer, never for good. */
+    fun retryAfterMs(failures: Int): Long = minOf(15_000L, 1_000L shl (failures - 1).coerceIn(0, 4))
+
     /** Exponential smoothing towards [target] given elapsed [dtMs] and time constant [tauMs]. */
     fun smooth(previous: Float?, target: Float, dtMs: Long, tauMs: Long = 350L): Float {
         if (previous == null || !previous.isFinite() || dtMs <= 0L) return target

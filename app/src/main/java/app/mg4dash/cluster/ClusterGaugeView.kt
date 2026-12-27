@@ -43,6 +43,11 @@ class ClusterGaugeView(context: Context) : FrameLayout(context) {
 
     private val locale: Locale get() = resources.configuration.locales[0]
 
+    /** Nothing is drawn, not even the black. */
+    internal var hidden = false; private set
+    /** Told of what drawing throws, which then goes no further: the square is black until the next values. Null: thrown, as for any view. */
+    internal var drawFailed: ((Throwable) -> Unit)? = null
+
     init {
         setWillNotDraw(false)
         addView(dial, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -51,8 +56,8 @@ class ClusterGaugeView(context: Context) : FrameLayout(context) {
 
     /** Shows [snap] on the gauge [kind], going to its values in [animateMs]; 0: at once and still. */
     fun bind(kind: ClusterGaugeKind, snap: ClusterSnapshot, animateMs: Long = 360L) {
-        val same = kind == gaugeKind
-        gaugeKind = kind; snapshot = snap
+        val same = kind == gaugeKind && !hidden
+        gaugeKind = kind; snapshot = snap; hidden = false
         glide?.cancel()
         dial.visibility = if (kind == ClusterGaugeKind.DRIFT_POWER) View.VISIBLE else View.GONE
         simple.visibility = if (kind.simple != null) View.VISIBLE else View.GONE
@@ -61,6 +66,26 @@ class ClusterGaugeView(context: Context) : FrameLayout(context) {
             kind.simple != null -> bindSimple(kind.simple, snap, if (same && isAttachedToWindow) animateMs else 0L)
         }
         invalidate()
+    }
+
+    /** The car's own page is seen through, until the next [bind]. */
+    fun hide() {
+        if (hidden) return
+        hidden = true
+        glide?.cancel()
+        invalidate()
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (hidden) return
+        val told = drawFailed ?: return super.draw(canvas)
+        val save = canvas.save()
+        try { super.draw(canvas) } catch (e: Throwable) {
+            canvas.restoreToCount(save); canvas.save()
+            canvas.drawColor(CLUSTER_BG)
+            told(e)
+        }
+        canvas.restoreToCount(save)
     }
 
     private fun bindDial(s: ClusterSnapshot, still: Boolean) {
@@ -132,17 +157,18 @@ class ClusterGaugeView(context: Context) : FrameLayout(context) {
 
     private fun drawCharge(c: Canvas, s: ClusterSnapshot) {
         line.color = TRACK; c.drawArc(arc, 145f, 250f, false, line)
-        val charged = ((s.socPercent ?: 0f) / 100f).coerceIn(0f, 1f)
+        val soc = s.socPercent?.takeIf { it.isFinite() }
+        val charged = ((soc ?: 0f) / 100f).coerceIn(0f, 1f)
         if (charged > 0.005f) { line.color = CHARGE; c.drawArc(arc, 145f, 250f * charged, false, line) }
         fun write(text: String, y: Float, size: Float, colour: Int, face: Typeface) { words.typeface = face; words.textSize = size; words.color = colour; c.drawText(text, 130f, y, words) }
         write(when {
-            s.socPercent == null -> "—"
-            s.socExact -> String.format(locale, "%.1f%%", s.socPercent)
-            else -> "${s.socPercent.roundToInt()}%"
+            soc == null -> "—"
+            s.socExact -> String.format(locale, "%.1f%%", soc)
+            else -> "${soc.roundToInt()}%"
         }, 134f, 38f, Color.WHITE, bold)
         write(when {
             s.chargeDone -> context.getString(R.string.cluster_charge_done)
-            s.powerKw != null -> "+${ClusterPolicy.formatPower(abs(s.powerKw), locale)} kW"
+            s.powerKw?.isFinite() == true -> "+${ClusterPolicy.formatPower(abs(s.powerKw), locale)} kW"
             else -> "—"
         }, 156f, 15f, CHARGE, medium)
         if (!s.chargeDone) s.chargeRemainMin?.let { write(remaining(it), 176f, 13f, Color.WHITE, regular) }

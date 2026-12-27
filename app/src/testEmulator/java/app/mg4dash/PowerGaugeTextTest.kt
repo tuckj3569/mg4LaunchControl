@@ -97,7 +97,7 @@ class PowerGaugeTextTest {
 
     /**
      * A gauge looks on the cluster as it does on a side: the same drawing in the same room, whatever its colours. What differs is
-     * the background of the page, and the few words moved or left out: far less than from one gauge to another.
+     * the colour of the page, and the few words moved or left out: far less than from one gauge to another.
      */
     @Test fun sameOnTheCluster() {
         val ctx = RuntimeEnvironment.getApplication(); val n = 20; val space = app.mg4dash.ui.DriftPowerGaugeView.CLUSTER_SPACE.toInt()
@@ -202,7 +202,7 @@ class PowerGaugeTextTest {
     /** What is written on [g], drawn on its page; with [bad], each text is also held against the colour really under it. */
     private fun draw(g: android.view.View, density: Float, at: String = "", bad: MutableSet<String>? = null): List<Written> {
         val bmp = Bitmap.createBitmap(g.width, g.height, Bitmap.Config.ARGB_8888)
-        bmp.eraseColor(app.mg4dash.ui.Themes.color(g.context, R.color.bg_bottom) or (0xFF shl 24))
+        bmp.eraseColor(app.mg4dash.ui.simplePaneColour(g.context))
         val texts = Recorder(bmp, density).also { g.draw(it) }.written
         if (bad != null) for (w in texts) if (android.graphics.Color.alpha(w.color) > 200) {
             // The middle one: a mark or the hand may cross the figure

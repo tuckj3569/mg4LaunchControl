@@ -3,12 +3,10 @@ package app.mg4dash.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -35,14 +33,13 @@ import kotlin.math.sin
  *  - [ModeLayout.CUSTOM_DRIFT]: an arcade cockpit, a boost arc between two slanted bars over a row of figures
  *  - [ModeLayout.WAVES]: the power in large figures inside two waves ([WaveDial]), which turn by themselves
  *
- * Nothing moves in the others but the values.
+ * Nothing moves in the others but the values. Each is drawn straight on its card: no background of its own, nor light in its middle.
  */
 class DriftPowerGaugeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     /**
-     * On the 7" cluster: the same gauge in a small square, straight on the instruments' own black. No background behind it,
-     * nothing moving but the values, and what would be too small to read there is left out.
+     * On the 7" cluster: the same gauge in a small square, straight on the instruments' own black. Nothing moving but the values, and what would be too small to read there is left out.
      */
     private val cluster: Boolean = false,
 ) : View(context, attrs) {
@@ -93,18 +90,10 @@ class DriftPowerGaugeView @JvmOverloads constructor(
         fontFeatureSettings = "tnum"
         textAlign = Paint.Align.CENTER
     }
-    private val panelRect = RectF()
     private val rect = RectF()
     private val rect2 = RectF()
     private val path = Path()
     private val gradMatrix = Matrix()
-
-    // Cached cockpit panel background gradient
-    private var wellBgShader: LinearGradient? = null
-    private var cachedWellW = 0f
-    private var cachedWellH = 0f
-    private var cachedWellTop = 0
-    private var cachedWellBottom = 0
 
     // Cached sweep gradient for NORMAL_ARC
     private var evSweepShader: SweepGradient? = null
@@ -317,17 +306,6 @@ class DriftPowerGaugeView @JvmOverloads constructor(
         else -> theme.needleGlow
     }
 
-    private fun powerFractionOf(kw: Float): Float =
-        if (kw >= 0f) (kw / powerScale.maxDrawKw.coerceAtLeast(1f)).coerceIn(0f, 1.2f)
-        else (-kw / powerScale.maxRegenKw.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.65f
-
-    private fun redlineAmountOf(kw: Float): Float {
-        if (telemetry.plugged || powerScale.peakKw <= 1f) return 0f
-        val start = powerScale.peakKw * 0.72f
-        val full = powerScale.peakKw * 0.96f
-        return ((kw - start) / (full - start).coerceAtLeast(1f)).coerceIn(0f, 1f)
-    }
-
     override fun onDraw(canvas: Canvas) {
         if (width <= 1 || height <= 1) return
         // The cluster's square is drawn as a small pane, then brought to its size
@@ -372,11 +350,6 @@ class DriftPowerGaugeView @JvmOverloads constructor(
             val side = min(width, height).toFloat()
             canvas.translate((width - side) / 2f, (height - side) / 2f)
             canvas.scale(side / CLUSTER_SPACE, side / CLUSTER_SPACE)
-        } else if (theme.layout == ModeLayout.WAVES) {
-            waves.background(canvas, w, free, motion, theme, theme.powerAt(signedKw().coerceAtLeast(0f), powerScale))
-        } else {
-            // The background, melting into the page: no frame, no name, nothing to touch. Everything is set in the settings
-            edges.draw(canvas, w, h) { drawBackground(canvas, w, h, theme, powerFractionOf(displayKw), redlineAmountOf(displayKw)) }
         }
 
         when (theme.layout) {
@@ -433,48 +406,13 @@ class DriftPowerGaugeView @JvmOverloads constructor(
     // Shared Themed Cockpit Panel Base
     // ─────────────────────────────────────────────────────────────────────────
 
-    /** The page the gauge is drawn on, and the look made for it. */
-    private val page = if (cluster) ClusterGaugeView.CLUSTER_BG else Themes.color(context, R.color.bg_bottom)
-    private val edges = EdgeFade()
+    /** The colour the gauge is drawn on, its card's, and the look made for it. */
+    private val page = if (cluster) ClusterGaugeView.CLUSTER_BG else simplePaneColour(context)
     private var seatedFrom: ResolvedTheme? = null
     private lateinit var seatedTheme: ResolvedTheme
     private fun seated(t: ResolvedTheme): ResolvedTheme {
         if (seatedFrom != t) { seatedFrom = t; seatedTheme = DriftGaugeThemes.onPage(t, page) }
         return seatedTheme
-    }
-
-    private fun drawBackground(c: Canvas, w: Float, h: Float, theme: ResolvedTheme, powerFrac: Float, redlineAmt: Float) {
-        panelRect.set(0f, 0f, w, h)
-
-        if (shadersDirty || wellBgShader == null ||
-            cachedWellW != w || cachedWellH != h ||
-            cachedWellTop != theme.wellTop || cachedWellBottom != theme.wellBottom
-        ) {
-            cachedWellW = w
-            cachedWellH = h
-            cachedWellTop = theme.wellTop
-            cachedWellBottom = theme.wellBottom
-            wellBgShader = LinearGradient(
-                0f, panelRect.top, 0f, panelRect.bottom,
-                theme.wellTop, theme.wellBottom,
-                Shader.TileMode.CLAMP,
-            )
-        }
-
-        fillP.shader = wellBgShader
-        fillP.alpha = 255
-        c.drawRect(panelRect, fillP)
-        fillP.shader = null
-
-        DriftGaugeEffects.drawFaceOverlay(
-            canvas = c,
-            rect = panelRect,
-            cornerRadius = 0f,
-            theme = theme,
-            powerFrac = powerFrac,
-            redlineAmt = redlineAmt,
-            density = d,
-        )
     }
 
     // ─────────────────────────────────────────────────────────────────────────

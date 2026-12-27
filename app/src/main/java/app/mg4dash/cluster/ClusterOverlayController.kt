@@ -3,23 +3,26 @@
  * Renders custom live gauges (including the Drive-Mode Drift Power Gauge) directly onto the MG4's
  * secondary Android display (Display #1, 800×480, 260×260 center cutout) in the background whenever
  * Navigation takeover is enabled, even when the head unit is on Simple Home or in another app.
+ *
+ * Nothing that happens there may end the app: the window lives on a guarded thread of its own ([GuardedThread]), drawn without the
+ * graphics chip. Android 9 throws from its own window code when a display goes away under a window, which no try/catch of ours could see,
+ * and a surface the chip refuses is out of our reach too. Whatever fails, the window is taken down and comes back a little later.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package app.mg4dash.cluster
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import app.mg4dash.BuildConfig
 import app.mg4dash.car.ReadyState
@@ -38,8 +41,14 @@ object ClusterOverlayController {
     private const val REFRESH_MS = 500L
     private val RETRY_DELAYS_MS = longArrayOf(1_500L, 4_000L, 9_000L)
 
-    private val main = Handler(Looper.getMainLooper())
-    private val workerThread by lazy { HandlerThread("mg4-cluster").apply { start() } }
+    private const val FAILURE_FORGET_MS = 60_000L
+    private const val SAY_AGAIN_MS = 60_000L
+
+    /** The window and everything in it: never the main thread. */
+    private val uiThread by lazy { GuardedThread("mg4-cluster-ui", ::windowFailed).apply { start() } }
+    private val ui by lazy { Handler(uiThread.looper) }
+    /** What is read from the car. */
+    private val workerThread by lazy { GuardedThread("mg4-cluster") { say("reading failed", it) }.apply { start() } }
     private val io by lazy { Handler(workerThread.looper) }
 
     @Volatile private var appContext: Context? = null
@@ -47,11 +56,23 @@ object ClusterOverlayController {
     @Volatile private var currentlyVisible: ClusterGaugeKind? = null
     @Volatile private var currentlyChargingOverride = false
 
-    // Main-thread window state
+    /** What the window shows next: only the last one counts. */
+    @Volatile private var latest: Pair<ClusterGaugeKind?, ClusterSnapshot>? = null
+
+    // Window state, on its own thread
     private var wm: WindowManager? = null
-    private var view: ClusterGaugeView? = null
+    @Volatile private var view: ClusterGaugeView? = null
+    internal val attached: Boolean get() = view != null
+    internal val viewForTest: ClusterGaugeView? get() = view
     private var attachedDisplayId: Int? = null
     private var displayListenerRegistered = false
+    private var failures = 0
+    private var failedAtMs = 0L
+    private var retryAtMs = 0L
+
+    /** The last error said, and when: one that comes back twice a second must not fill the log. */
+    @Volatile private var said: String? = null
+    @Volatile private var saidAtMs = 0L
 
     // Worker-thread telemetry state
     private val stepper = ClusterPolicy.JoystickStepper()
@@ -64,17 +85,18 @@ object ClusterOverlayController {
     private var lastYieldNavMs = 0L
     private var yieldedNav = false
 
+    /** Told on the window's thread, and done at once: a window left on a display that is gone is what fails in Android. */
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {
-            if (view == null) main.post { sync("display $displayId added") }
+            if (view == null) sync("display $displayId added")
         }
 
         override fun onDisplayRemoved(displayId: Int) {
-            if (displayId == attachedDisplayId) main.post { detach("display $displayId removed") }
+            if (displayId == attachedDisplayId) detach("display $displayId removed")
         }
 
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == attachedDisplayId) main.post { verifyAttached("display $displayId changed") }
+            if (displayId == attachedDisplayId) verifyAttached("display $displayId changed")
         }
     }
 
@@ -91,6 +113,8 @@ object ClusterOverlayController {
         val app = context.applicationContext
         appContext = app
         Prefs(app).clusterNavTakeover = enabled
+        // The driver asks for it again: no waiting for what failed before
+        ui.post { failures = 0; retryAtMs = 0L }
         sync(if (enabled) "nav takeover enabled" else "nav takeover disabled")
         if (enabled) {
             io.post {
@@ -103,7 +127,7 @@ object ClusterOverlayController {
     /** Re-evaluates prefs, maintenance mode, and cluster display attachment. */
     fun sync(reason: String = "settings") {
         val app = appContext ?: return
-        main.post {
+        ui.post {
             val prefs = Prefs(app)
             val wanted = !Maintenance.on(app) && prefs.clusterNavTakeover
             if (wanted) {
@@ -111,7 +135,7 @@ object ClusterOverlayController {
                 attachIfPresent(app, reason)
                 if (view == null && !BuildConfig.MOCK) {
                     RETRY_DELAYS_MS.forEach { delay ->
-                        main.postDelayed({ if (view == null) attachIfPresent(app, "$reason (+${delay}ms)") }, delay)
+                        ui.postDelayed({ if (view == null) attachIfPresent(app, "$reason (+${delay}ms)") }, delay)
                     }
                 }
                 startPolling(app)
@@ -164,14 +188,14 @@ object ClusterOverlayController {
         }
     }
 
-    // ── Display & overlay window management (main thread) ──
+    // ── Display & overlay window management (the window's thread) ──
 
     private fun registerDisplays(app: Context) {
         if (displayListenerRegistered) return
         displayListenerRegistered = true
         runCatching {
             (app.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
-                ?.registerDisplayListener(displayListener, main)
+                ?.registerDisplayListener(displayListener, ui)
         }
     }
 
@@ -189,14 +213,15 @@ object ClusterOverlayController {
         if (Maintenance.on(app) || !Prefs(app).clusterNavTakeover) return
         val display = ClusterHardware.findClusterDisplay(app) ?: return
         val v = view
-        if (v == null || !v.isAttachedToWindow || attachedDisplayId != display.displayId) {
+        // Its parent is there as soon as it is added; "attached" only once it has been drawn
+        if (v == null || v.parent == null || attachedDisplayId != display.displayId) {
             detach("$reason (re-attach)")
             attachIfPresent(app, reason)
         }
     }
 
     private fun attachIfPresent(app: Context, reason: String) {
-        if (view != null || Maintenance.on(app)) return
+        if (view != null || Maintenance.on(app) || SystemClock.elapsedRealtime() < retryAtMs) return
         val display = ClusterHardware.findClusterDisplay(app)
         if (display == null) {
             if (!BuildConfig.MOCK) Log.i(TAG, "$reason: no physical cluster display found yet")
@@ -209,7 +234,8 @@ object ClusterOverlayController {
         try {
             val displayContext = app.createDisplayContext(display)
             val displayWm = displayContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val gaugeView = ClusterGaugeView(displayContext).apply { visibility = View.INVISIBLE }
+            // Always there, showing nothing until told: hiding the window itself would end its surface at each page of the cluster
+            val gaugeView = ClusterGaugeView(SoftwareContext(displayContext)).apply { hide(); drawFailed = { say("drawing failed", it) } }
             val params = WindowManager.LayoutParams(
                 place.side,
                 place.side,
@@ -236,19 +262,68 @@ object ClusterOverlayController {
             io.postDelayed(delayedReady, READY_DELAY_MS)
         } catch (e: Throwable) {
             Log.w(TAG, "$reason: attach failed on display ${display.displayId}: ${e.javaClass.simpleName}: ${e.message}")
+            comeBack()
         }
     }
 
     private fun detach(reason: String) {
         val v = view ?: return
-        runCatching { wm?.removeViewImmediate(v) }
-            .onFailure { Log.w(TAG, "$reason: detach failed: ${it.message}") }
+        val from = wm
+        // Forgotten first: whatever taking it down does, the next one starts afresh
         view = null
         wm = null
         attachedDisplayId = null
         currentlyVisible = null
         currentlyChargingOverride = false
+        runCatching { from?.removeViewImmediate(v) }
+            .onFailure { Log.w(TAG, "$reason: detach failed: ${it.message}") }
         Log.i(TAG, "$reason: cluster overlay detached")
+    }
+
+    /** Something was thrown on the window's thread, most often by Android itself: the window goes, and comes back after a while. */
+    private fun windowFailed(e: Throwable) {
+        if (view == null) {
+            // Most often the last messages of a window already taken down: not one more failure, only a look that all is well
+            say("failed without a window", e)
+            ui.removeCallbacks(again)
+            ui.postDelayed(again, maxOf(ClusterPolicy.retryAfterMs(1), retryAtMs - SystemClock.elapsedRealtime()))
+            return
+        }
+        say("window failed", e)
+        comeBack()
+        detach("failure")
+    }
+
+    /** One more failure: no window before a while, longer each time, then another try. */
+    private fun comeBack() {
+        val now = SystemClock.elapsedRealtime()
+        failures = if (now - failedAtMs > FAILURE_FORGET_MS) 1 else failures + 1
+        failedAtMs = now
+        val wait = ClusterPolicy.retryAfterMs(failures)
+        retryAtMs = now + wait
+        ui.removeCallbacks(again); ui.postDelayed(again, wait)
+        Log.w(TAG, "failure $failures in a row: next try in $wait ms")
+    }
+    private val again = Runnable { sync("after a failure") }
+
+    /** An error with its whole stack, the same one once a minute at most. */
+    private fun say(what: String, e: Throwable) {
+        val now = SystemClock.elapsedRealtime(); val it = "$what ${e.javaClass.name}"
+        if (it == said && now - saidAtMs < SAY_AGAIN_MS) return
+        said = it; saidAtMs = now
+        Log.e(TAG, what, e)
+    }
+
+    private val show = Runnable {
+        val v = view ?: return@Runnable
+        val (kind, snap) = latest ?: return@Runnable
+        if (kind == null) v.hide() else v.bind(kind, snap)
+    }
+
+    /** A window made with it is drawn by the processor: 260 px need no more, and no surface of the graphics chip can be refused. */
+    private class SoftwareContext(base: Context) : ContextWrapper(base) {
+        private val info by lazy { ApplicationInfo(base.applicationInfo).apply { flags = flags and ApplicationInfo.FLAG_HARDWARE_ACCELERATED.inv() } }
+        override fun getApplicationInfo(): ApplicationInfo = info
     }
 
     // ── Background polling & render loop (worker thread) ──
@@ -291,14 +366,21 @@ object ClusterOverlayController {
         override fun run() {
             if (!running) return
             val app = appContext ?: return
+            // One reading that fails is one not shown: the next one comes all the same
+            val more = try { once(app) } catch (e: Throwable) { say("reading failed", e); true }
+            if (more) { io.removeCallbacks(this); io.postDelayed(this, REFRESH_MS) }
+        }
+
+        /** Reads the car and shows it; false: no more after this one. */
+        private fun once(app: Context): Boolean {
             val now = SystemClock.elapsedRealtime()
             val prefs = Prefs(app)
             val spot = GaugeSpot(prefs, GaugePlace.CLUSTER)
 
             if (Maintenance.on(app)) {
                 releaseYield(app)
-                main.post { detach("maintenance") }
-                return
+                ui.post { detach("maintenance") }
+                return false
             }
 
             val rawTab = ClusterHardware.readClusterTab()
@@ -357,17 +439,9 @@ object ClusterOverlayController {
             currentlyVisible = visibleKind
             currentlyChargingOverride = visibleKind == ClusterGaugeKind.CHARGING
 
-            main.post {
-                val v = view ?: return@post
-                if (visibleKind == null) {
-                    v.visibility = View.INVISIBLE
-                } else {
-                    v.visibility = View.VISIBLE
-                    v.bind(visibleKind, snap)
-                }
-            }
-
-            io.postDelayed(this, REFRESH_MS)
+            latest = visibleKind to snap
+            ui.removeCallbacks(show); ui.post(show)
+            return true
         }
     }
 

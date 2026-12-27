@@ -95,7 +95,7 @@ class PowerGaugeShots {
             val side = if (look == "cluster") 260 else 588
             val poses = listOf(119 to 0, 68 to 0, 106 to 0, 119 to 1, 68 to 2, 106 to 4)
             val sheet = Bitmap.createBitmap(side * 3, side * 2, Bitmap.Config.ARGB_8888); val c = Canvas(sheet)
-            c.drawColor(app.mg4dash.ui.Themes.color(ctx, R.color.bg_bottom) or (0xFF shl 24))
+            c.drawColor(app.mg4dash.ui.simplePaneColour(ctx))
             poses.forEachIndexed { i, (at, theme) ->
                 val v = app.mg4dash.ui.SimpleGaugeView(ctx, cluster = look == "cluster").apply { measure(exact(side), exact(side)); layout(0, 0, side, side) }
                 val kw = drive(at); val power = List(120) { val s = at - 119 + it; drive(Math.floorMod(s, 120)) }
@@ -120,7 +120,7 @@ class PowerGaugeShots {
                 val theme = app.mg4dash.ui.GaugeLook().with(g, k).withPeak(g, peak).theme(g, 3); val snap = PowerGaugeTextTest.sample(64f).copy(packVolts = 374f, packAmps = 171f, speedKmh = 75f, driveMode = 3, driftTheme = theme)
                     .let { it.copy(energy = it.energy.copy(power = List(120) { s -> drive(s) }, volts = List(120) { s -> 392f - drive(s) * 0.16f }, powerAgeMs = 0, peak = app.mg4dash.energy.DrivePeak(148f, listOf(9f, 7f, 4f, 0f, 0f, 22f, 71f, 128f, 148f, 141f, 112f, 74f, 58f, 47f, 41f, 36f, 33f)))) }
                 c.save(); c.translate((side + 8f) * x + 4, (side + 8f) * y + 4); c.clipRect(0, 0, side, side)
-                c.drawColor(if (cluster) app.mg4dash.cluster.ClusterGaugeView.CLUSTER_BG else app.mg4dash.ui.Themes.color(ctx, R.color.bg_bottom) or (0xFF shl 24))
+                c.drawColor(if (cluster) app.mg4dash.cluster.ClusterGaugeView.CLUSTER_BG else app.mg4dash.ui.simplePaneColour(ctx))
                 if (cluster) { tile.bind(g.onCluster, snap, animateMs = 0L); tile.draw(c) }
                 else if (g.dial) dial.apply { energy = snap.energy; setThemeForTest(theme); setSnapshotForTest(app.mg4dash.ui.DriftGaugeMath.DriftGaugeTelemetry(kw = 64f, amps = 171f, consPer100 = 16.4f, tripAvgPer100 = 15.6f, speedKmh = 75f), peakDrawKw = 96f) }.draw(c)
                 else simple.apply { kind = g.kind; this.theme = theme; snapshot = snap }.draw(c)
@@ -161,7 +161,7 @@ class PowerGaugeShots {
         val dial = app.mg4dash.ui.DriftPowerGaugeView(ctx).at(); val simple = app.mg4dash.ui.SimpleGaugeView(ctx).at()
         val kws = listOf(-40f, 40f, 90f, 110f, 145f)
         for (t in listOf(app.mg4dash.ui.ColourTheme.ORIGINAL, app.mg4dash.ui.ColourTheme.VIOLET)) {
-            val sheet = Bitmap.createBitmap(side * kws.size, side * 3, Bitmap.Config.ARGB_8888); val c = Canvas(sheet); c.drawColor(app.mg4dash.ui.Themes.color(ctx, R.color.bg_bottom) or (0xFF shl 24))
+            val sheet = Bitmap.createBitmap(side * kws.size, side * 3, Bitmap.Config.ARGB_8888); val c = Canvas(sheet); c.drawColor(app.mg4dash.ui.simplePaneColour(ctx))
             listOf(Gauge.WAVES, Gauge.LIVE, Gauge.ORB).forEachIndexed { y, g -> kws.forEachIndexed { x, kw ->
                 val theme = app.mg4dash.ui.GaugeLook().with(t).theme(g, 3); val snap = PowerGaugeTextTest.sample(kw)
                 c.save(); c.translate(side * x.toFloat(), side * y.toFloat()); c.clipRect(0, 0, side, side)

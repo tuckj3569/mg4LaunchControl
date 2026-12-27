@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Tyres tab of the Vehicle page, when the driver chose gauges for it: the [tyres], then each gauge filling the whole pane, the big
+ * The Tyres tab of the Vehicle page, when the driver chose gauges for it: the [tyres], then each gauge on a card filling the whole pane, the big
  * dial ([DriftPowerGaugeView]) or a [SimpleGaugeView] in its place. A swipe up or down goes to the next one, holding a gauge opens its colours; everything else
  * is in Settings › Car › Gauges ([GaugePopup]), where one of these is the preview, in a made-up drive ([demo]).
  */
@@ -50,6 +50,11 @@ class SimpleDrivingPage(private val a: Activity, place: GaugePlace, private val 
 
     internal val gauge = DriftPowerGaugeView(a)
     internal val simple = SimpleGaugeView(a)
+    /** What they are on: the same as the other panes', of which this is one ([FadeOutline] gives them all their outline). */
+    internal val card = FrameLayout(a).apply {
+        setBackgroundResource(R.drawable.bg_panel); elevation = Kit(a).dp(6).toFloat()
+        for (v in listOf(gauge, simple)) addView(v, LayoutParams(-1, -1))
+    }
     internal val dots = GaugeDots(a)
     internal var kind = GaugeKind.DIAL; private set
     /** Called when a swipe changed the gauge. */
@@ -63,8 +68,7 @@ class SimpleDrivingPage(private val a: Activity, place: GaugePlace, private val 
         addView(SwipeBox(a, horizontal = false) { flick(it) }.apply {
             // Holds the touch, for a swipe to be seen
             tyres?.let { it.isClickable = true; addView(it, LayoutParams(-1, -1)) }
-            addView(gauge, LayoutParams(-1, -1))
-            addView(simple, LayoutParams(-1, -1))
+            addView(card, LayoutParams(-1, -1))
         }, LayoutParams(-1, -1))
         addView(dots, LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
         for (v in listOf(gauge, simple)) v.setOnLongClickListener { GaugePopup.colours(a, showing); true }
@@ -95,8 +99,11 @@ class SimpleDrivingPage(private val a: Activity, place: GaugePlace, private val 
 
     fun refreshOptions() {
         kind = showing.kind
-        val seen = when { onTyres -> tyres; kind == GaugeKind.DIAL -> gauge; else -> simple }
-        for (v in listOfNotNull(tyres, gauge, simple)) v.visibility = if (v === seen) View.VISIBLE else View.GONE
+        // The one that is not seen keeps its size: the page gives its panes their outline once, and only those that have one
+        tyres?.visibility = if (onTyres) View.VISIBLE else View.INVISIBLE
+        card.visibility = if (onTyres) View.INVISIBLE else View.VISIBLE
+        gauge.visibility = if (kind == GaugeKind.DIAL) View.VISIBLE else View.GONE
+        simple.visibility = if (kind == GaugeKind.DIAL) View.GONE else View.VISIBLE
         if (kind != GaugeKind.DIAL) simple.kind = kind
         gauge.powerScale = PowerScale.of(prefs)
         render(animate = false)

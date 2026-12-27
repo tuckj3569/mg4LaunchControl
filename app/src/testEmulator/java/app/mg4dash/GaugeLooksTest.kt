@@ -13,6 +13,8 @@ import app.mg4dash.ui.GaugePlace
 import app.mg4dash.ui.ColourTheme
 import app.mg4dash.ui.GaugeSet
 import app.mg4dash.ui.Strip
+import app.mg4dash.ui.Themes
+import app.mg4dash.ui.Tone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -93,7 +95,7 @@ class GaugeLooksTest {
         for (id in gone) { prefs.raw.edit().clear().putBoolean("cluster_nav_takeover", true).putString("cluster_nav_gauge", id).commit(); assertEquals(id, Gauge.ARC, spot(GaugePlace.CLUSTER).now) }
     }
 
-    private fun lit(t: ResolvedTheme) = t.copy(accent = 0, cruise = 0, boost = 0, needleGlow = 0, wellAmbient = 0)
+    private fun lit(t: ResolvedTheme) = t.copy(accent = 0, cruise = 0, boost = 0, needleGlow = 0)
 
     /** The drive mode gives the lit power its colour and changes nothing else, the waves' left as it is; each of the five can be told apart in every theme. */
     @Test fun theDriveModeChangesOneColour() {
@@ -176,16 +178,74 @@ class GaugeLooksTest {
         }
     }
 
+    private fun apart(a: Tone, b: Tone) = kotlin.math.abs((a.h - b.h + 540) % 360 - 180)
+
+    /** A theme is itself whatever the drive mode, on the battery too, and the regeneration's colour is never taken for it. */
+    @Test fun aThemeStaysItself() {
+        val signs = (ColourTheme.entries - ColourTheme.ORIGINAL).associateWith { Tone.of(it.parts.getValue(GaugePart.NORMAL)) }
+        for ((t, sign) in signs) {
+            assertTrue("$t: a real colour", sign.c > 0.15)
+            for (o in signs.keys - t) assertTrue("$t and $o", apart(sign, signs.getValue(o)) > 45)
+            for (m in modes) { val its = Tone.of(t.parts.getValue(GaugePart.ofMode(m))); if (its.c > 0.08) assertTrue("$t $m: ${apart(its, sign)}", apart(its, sign) < 50) }
+            assertTrue("$t: regeneration", apart(Tone.of(t.parts.getValue(GaugePart.REGEN)), sign) > 60)
+            for (m in modes) assertEquals("$t $m", t.parts.getValue(GaugePart.NORMAL), GaugeLook().with(t).theme(Gauge.BATTERY, m).charge)
+        }
+        for (m in modes) GaugeLook().theme(Gauge.BATTERY, m).let { assertEquals("Original: green", it.regen, it.charge) }
+    }
+
+    /** By day a colour is a darker one, neither brown nor grey, and what is written is nearly black. */
+    @Test fun stillAColourByDay() {
+        for (page in listOf(0xFFFFFFFF, 0xFFF8FAFC, 0xFFE4E7EC)) for (c in ColourTheme.entries) for (g in Gauge.entries) {
+            val night = GaugeLook().with(c).theme(g, 3); val day = DriftGaugeThemes.onPage(night, page.toInt()); val at = "$c $g ${page.toString(16)}"
+            for ((was, now) in listOf(night.cruise to day.cruise, night.redline to day.redline, night.regen to day.regen, night.charge to day.charge)) {
+                val a = Tone.of(was); val b = Tone.of(now)
+                assertTrue("$at: ${Integer.toHexString(was)} ${Integer.toHexString(now)} ${b.c}", b.c > 0.095 && apart(a, b) < 32 && b.l > 0.5)
+            }
+            // The captions of Arcade keep a trace of pink
+            assertTrue("$at: ink", Tone.of(day.textHero).c < 0.05 && Tone.of(day.textHero).l < 0.42); assertTrue("$at: captions", Tone.of(day.textSub).c < 0.08)
+        }
+    }
+
+    /** Lighter or darker, it comes back as it was; white, black and the strongest ones too. */
+    @Test fun tones() {
+        for (c in listOf(0xFFFFFFFF, 0xFF000000, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00, 0xFF339DFF, 0xFFFFB020, 0xFF7F7F7F).map { it.toInt() }) {
+            val back = Tone.of(c).colour
+            for (s in listOf(16, 8, 0)) assertTrue("${Integer.toHexString(c)} ${Integer.toHexString(back)}", kotlin.math.abs((c shr s and 255) - (back shr s and 255)) <= 1)
+            assertEquals(0xFFFFFFFF.toInt(), Tone.of(c).at(1.0).colour); assertEquals(0xFF000000.toInt(), Tone.of(c).at(0.0).colour)
+        }
+        val blue = 0xFF339DFF.toInt(); val red = 0xFFFF3B5C.toInt(); assertEquals(blue, DriftGaugeThemes.vivid(blue, red, 0f)); assertEquals(red, DriftGaugeThemes.vivid(blue, red, 1f))
+        for (k in 1..9) assertTrue("never through grey", Tone.of(DriftGaugeThemes.vivid(blue, red, k / 10f)).c > 0.12)
+    }
+
+    /** A gauge has no background of its own: on each of the app's, dark or light, what is written is read and what is not lit is seen. */
+    @Test fun readableOnEveryBackground() {
+        val ctx = RuntimeEnvironment.getApplication()
+        fun read(c: Int, on: Int) = ColorUtils.calculateContrast(c or (0xFF shl 24), on)
+        var at = 0
+        val pages = (Themes.BACKGROUNDS + Themes.BACKGROUNDS_LIGHT).map { style ->
+            // The card's colour, over the page's
+            val a = ctx.resources.newTheme().apply { applyStyle(style, true) }.obtainStyledAttributes(intArrayOf(R.attr.mgPanel, R.attr.mgBgBottom).sortedArray().also { at = it.indexOf(R.attr.mgPanel) })
+            try { androidx.core.graphics.ColorUtils.compositeColors(a.getColor(at, 0), a.getColor(1 - at, 0) or (0xFF shl 24)) } finally { a.recycle() }
+        }
+        assertEquals(48, pages.size); assertTrue("each its own", pages.toSet().size > 40)
+        for (page in pages) for (g in Gauge.entries) for (c in ColourTheme.entries) for (m in modes) {
+            val t = DriftGaugeThemes.onPage(GaugeLook().with(c).theme(g, m), page); val at = "$g $c $m on ${Integer.toHexString(page)}"
+            for (w in listOf(t.textHero, t.textSub)) assertTrue("$at: written", read(w, page) >= 4.5)
+            for (w in listOf(t.cruise, t.redline, t.regen, t.needleCore)) assertTrue("$at: lit", read(w, page) >= 3.0)
+            assertTrue("$at: not lit ${read(t.trackOff, page)}", read(t.trackOff, page) >= 1.25)
+        }
+    }
+
     @Test fun savedTextAndProfiles() {
         val look = GaugeLook().with(ColourTheme.AMBER).with(Gauge.BATTERY, ColourTheme.VIOLET).with(Gauge.HISTORY, ColourTheme.ORIGINAL)
         assertEquals(look, GaugeLook.decode(look.encode()))
         assertEquals("what another version adds is left aside", GaugeLook().with(Gauge.ORB, ColourTheme.EMERALD), GaugeLook.decode("red=4;new=3;needle=5;m3=8;fx=1;ndl=x;orb.regen=2;orb.needle=1;orb.set=3;round.set=4;arc.set=99;later.red=1;.red=2;;"))
         assertEquals(GaugeLook(), GaugeLook.decode(null)); assertEquals("and a set not known", ColourTheme.ORIGINAL, GaugeLook.decode("set=99").theme)
         prefs.raw.edit().putString("gauge_set", "arc,later,orb").commit(); assertEquals(listOf(Gauge.ARC, Gauge.ORB), set.gauges)
-        set.all = GaugeSet.Saved(GaugePlace.entries.toSet(), listOf(Gauge.ARC, Gauge.ORB), listOf(Gauge.ORB, Gauge.ARC), look, home = 4); set.turn(false); set.turn(true)
+        set.all = GaugeSet.Saved(GaugePlace.entries.toSet(), listOf(Gauge.ARC, Gauge.ORB), listOf(Gauge.ORB, Gauge.ARC), look); set.turn(false); set.turn(true)
         val keys = prefs.raw.all.keys
         for (key in keys) { assertTrue(key, Profiles.classified(key)); assertEquals("$key: the gauges are the driver's, what the cluster shows the car's", !key.startsWith("cluster_"), Profiles.isPersonal(key)) }
-        assertEquals(keys.toString(), setOf("gauge_set", "gauge_look", "gauge_places", "gauge_other_on", "gauge_other_now", "gauge_on_tyres", "cluster_now", "cluster_nav_takeover", "theme_accent"), keys)
+        assertEquals(keys.toString(), setOf("gauge_set", "gauge_look", "gauge_places", "gauge_other_on", "gauge_other_now", "gauge_on_tyres", "cluster_now", "cluster_nav_takeover"), keys)
         for (ids in listOf(Gauge.entries.map { it.id }, ColourTheme.entries.map { it.id }, GaugeKind.entries.map { it.id }, GaugePart.entries.map { it.key })) assertEquals("ids saved", ids.size, ids.toSet().size)
         assertFalse("each dial has a name of its own", Gauge.entries.groupBy { it.nameRes }.any { it.value.size > 1 })
     }

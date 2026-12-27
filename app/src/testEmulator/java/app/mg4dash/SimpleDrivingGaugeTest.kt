@@ -260,11 +260,37 @@ class SimpleDrivingGaugeTest {
         assertEquals(87f, page.gauge.currentShownKw, 0f)
     }
 
-    /** No frame: along its four sides the gauge is the page itself. */
-    @Test fun theEdgesAreThePage() {
+    /**
+     * Nothing behind a gauge but its card: whatever the colours chosen, no hue and no light in its middle. Each is drawn on its card,
+     * and most of its middle is still the card's own colour, to the last bit.
+     */
+    @Test fun theMiddleIsTheCard() {
+        for (light in listOf(false, true)) {
+            val (_, page) = openDriving(light = light); val c = page.context
+            val back = app.mg4dash.ui.simplePaneColour(c)
+            fun exact(w: Int) = View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)
+            fun <T : View> T.at() = apply { measure(exact(588), exact(584)); layout(0, 0, 588, 584) }
+            val dial = app.mg4dash.ui.DriftPowerGaugeView(c).at(); val simple = app.mg4dash.ui.SimpleGaugeView(c).at()
+            val bmp = Bitmap.createBitmap(588, 584, Bitmap.Config.ARGB_8888); val bad = ArrayList<String>()
+            // The Liquid orb is a ball: what is in it is the gauge itself
+            for (g in Gauge.entries - Gauge.ORB) for (t in app.mg4dash.ui.ColourTheme.entries) for (kw in listOf(0f, 148.6f, -48.4f)) {
+                val theme = app.mg4dash.ui.GaugeLook().with(t).theme(g, 4)
+                val v: View = if (g.dial) dial.apply { setThemeForTest(theme); setSnapshotForTest(DriftGaugeTelemetry(kw = kw, amps = kw * 2.6f, consPer100 = 16.4f, tripAvgPer100 = 15.6f, speedKmh = 80f)) }
+                    else simple.apply { kind = g.kind; this.theme = theme; snapshot = app.mg4dash.cluster.ClusterSnapshot(powerKw = kw, consPer100 = 16.4f, tripAvgPer100 = 15.6f, socPercent = 62f, driftTheme = theme) }
+                bmp.eraseColor(back); v.draw(Canvas(bmp))
+                val middle = (220 until 368 step 3).flatMap { x -> (180 until 400 step 3).map { y -> bmp.getPixel(x, y) } }
+                val share = middle.count { it == back } * 100 / middle.size
+                if (share < 50) bad += "light $light $g $t $kw kW: $share % of the card"
+            }
+            bmp.recycle(); assertTrue(bad.joinToString("\n"), bad.isEmpty())
+        }
+    }
+
+    /** No frame of its own: along its four sides the gauge is its card. */
+    @Test fun theEdgesAreTheCard() {
         for (light in listOf(false, true)) {
             val (_, page) = openDriving(light = light)
-            val back = app.mg4dash.ui.Themes.color(page.context, R.color.bg_bottom) or (0xFF shl 24)
+            val back = app.mg4dash.ui.simplePaneColour(page.context)
             for (v in listOf<View>(page.gauge, openDriving(light = light, chosen = listOf(Gauge.CONSUMPTION)).second.simple)) {
                 val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); bmp.eraseColor(back); v.draw(Canvas(bmp))
                 fun near(c: Int) = listOf(16, 8, 0).all { kotlin.math.abs((c shr it and 255) - (back shr it and 255)) <= 6 }
@@ -274,6 +300,30 @@ class SimpleDrivingGaugeTest {
                 }
                 bmp.recycle()
             }
+        }
+    }
+
+    /**
+     * A gauge is on a card as the other panes are, in both styles, by day and by night: of the same size at the same height, with the
+     * same background. Also after a swipe from the tyres, which were what was seen when the page was built.
+     */
+    @Test fun onACardLikeTheOthers() {
+        for (soft in listOf(false, true)) for (light in listOf(false, true)) for (fromTyres in listOf(false, true)) {
+            val at = "soft $soft light $light from the tyres $fromTyres"
+            prefs.raw.edit().clear().putInt("home_style", 1).putInt("theme_style", if (soft) 2 else 1).putInt("theme_mode", if (light) 2 else 1).putBoolean("tutorial_shortcuts_seen", true).commit()
+            PowerGaugeTextTest.choose(prefs, Gauge.LIVE); if (fromTyres) set.spot(GaugePlace.TYRES).onTyres = true
+            val c = Robolectric.buildActivity(VehicleActivity::class.java).setup().visible()
+            try {
+                val a = c.get(); bench.idle(1); layoutActivity(a); bench.idle(1)
+                val page = PowerGaugeTextTest.gauges(a.window.decorView)!!; if (fromTyres) { assertTrue(at, page.onTyres); swipe(page, 0f, -250f); layoutActivity(a) }
+                assertTrue("$at: on it", page.card.isShown && listOf<View>(page.gauge, page.simple).single { it.isShown }.parent === page.card); val middle = a.simpleView!!.middle
+                val card = SimpleHomeBench.at(page.card); val other = SimpleHomeBench.at(middle)
+                assertEquals("$at: as high and as wide", listOf(other.top, other.bottom), listOf(card.top, card.bottom)); assertEquals(at, other.width().toFloat(), card.width().toFloat(), 1.5f)
+                fun looks(v: View): List<Int> { val b = Bitmap.createBitmap(588, 584, Bitmap.Config.ARGB_8888); val was = v.background.bounds.let { android.graphics.Rect(it) }; v.background.setBounds(0, 0, 588, 584); v.background.draw(Canvas(b)); v.background.setBounds(was)
+                    return (0 until 588 step 7).flatMap { x -> (0 until 584 step 7).map { y -> b.getPixel(x, y) } } + (0 until 40).map { b.getPixel(it, 0) }.also { b.recycle() } }
+                assertEquals("$at: the same background", looks(middle), looks(page.card)); assertEquals(at, middle.elevation, page.card.elevation, 0f)
+                assertTrue("$at: a card to be seen", looks(page.card).toSet().size > 1)
+            } finally { c.pause().stop().destroy() }
         }
     }
 

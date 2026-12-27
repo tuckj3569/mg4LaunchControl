@@ -145,7 +145,7 @@ class WaveGaugeTest {
             assertEquals("$c $m", orb.regen, t.regen); assertEquals("$c $m", orb.redline, t.redline); assertTrue("$c $m", apart(t.cruise, t.regen) > 90)
             if (apart(orb.cruise, orb.regen) > 90) { assertEquals("$c $m", orb.cruise, t.cruise); same++ }
         }
-        assertEquals("all but Eco in four themes, and Normal in Emerald", 24, same)
+        assertEquals("all but Eco in Original", 29, same)
     }
 
     /** Red near the peak as the others, the power's wave only, and no longer once the power is gone. */

@@ -118,6 +118,23 @@ class EnergyGaugesTest {
         }
     }
 
+    /** The graph is in the middle and as wide whatever it shows, with a peak or not; the power's peak has no word, the others' figures are beside it. */
+    @Test fun inTheMiddle() {
+        for (cluster in listOf(false, true)) for (g in Gauge.entries) for (strip in g.strips - Strip.OFF) for (peak in listOf(false, true)) {
+            val at = "$g $strip cluster $cluster peak $peak"; val it = under(g, strip, base, cluster = cluster, peak = peak); val none = under(g, strip, DriveEnergy(), cluster = cluster, peak = peak)
+            // The gauge itself may move as the graph is lower or higher: only what is well under it
+            val rows = it.height - (if (cluster) 30 else 40) until it.height
+            val drawn = (0 until it.width).filter { x -> rows.any { y -> it.getPixel(x, y) != none.getPixel(x, y) } }
+            val left = it.width * 0.25f; val right = it.width * 0.75f; val slack = 9f
+            val graph = drawn.filter { x -> x >= left - slack && x <= right + slack }
+            assertTrue("$at: ${graph.first()} to ${graph.last()}", graph.last() > right - 14)
+            val before = drawn.any { x -> x < left - slack }; val after = drawn.any { x -> x > right + slack }
+            assertEquals("$at: figures before it", peak && strip != Strip.POWER, before); assertEquals("$at: the voltage after it", strip == Strip.BATTERY, after)
+            if (peak && strip == Strip.POWER) assertEquals("$at: as much on both sides", graph.first().toFloat(), it.width - 1f - graph.last(), 6f)
+            assertTrue("$at: nothing cut", drawn.first() > 0 && drawn.last() < it.width - 1)
+        }
+    }
+
     /** The peak stands out, in full in a colour of its own; the line that moves is still seen in front of it. */
     @Test fun thePeakStandsOut() {
         val e = base.copy(power = List(120) { 60f }, peak = DrivePeak(140f, List(17) { 140f }))
@@ -126,7 +143,7 @@ class EnergyGaugesTest {
             val v = SimpleGaugeView(RuntimeEnvironment.getApplication()); val side = View.MeasureSpec.makeMeasureSpec(588, View.MeasureSpec.EXACTLY); v.measure(side, side); v.layout(0, 0, 588, 588)
             v.kind = Gauge.ORB.kind; v.theme = look; v.snapshot = PowerGaugeTextTest.sample(60f).copy(energy = e)
             val b = Bitmap.createBitmap(588, 588, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
-            val room = app.mg4dash.ui.GaugeStrip.room(look, false, 1f).toInt(); val column = (588 - room until 588).map { b.getPixel(480, it) }; val t = v.theme
+            val room = app.mg4dash.ui.GaugeStrip.room(look, false, 1f).toInt(); val column = (588 - room until 588).map { b.getPixel(400, it) }; val t = v.theme
             val red = column.count { near(it, t.redline, 6) }; val figures = column.count { near(it, t.textHero, 6) }
             assertTrue("$theme $mode: $red $figures", red > 0 || figures > 0)
             fun apart(x: Int, y: Int) = listOf(16, 8, 0).sumOf { kotlin.math.abs((x shr it and 255) - (y shr it and 255)) }
@@ -141,7 +158,7 @@ class EnergyGaugesTest {
             val t = GaugeLook().theme(g, 3)
             fun marks(kw: Float) = under(g, Strip.POWER, base.copy(power = List(120) { kw }), kw).let { b ->
                 val none = under(g, Strip.POWER, DriveEnergy(), kw)
-                (400 until 500).flatMap { x -> (0 until b.height).filter { y -> b.getPixel(x, y) != none.getPixel(x, y) }.map { y -> y to b.getPixel(x, y) } }
+                (330 until 430).flatMap { x -> (0 until b.height).filter { y -> b.getPixel(x, y) != none.getPixel(x, y) }.map { y -> y to b.getPixel(x, y) } }
             }
             val used = marks(40f); val back = marks(-15f)
             assertTrue("$g", used.isNotEmpty() && back.isNotEmpty()); assertTrue("$g", used.map { it.first }.average() < back.map { it.first }.average())

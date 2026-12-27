@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -189,6 +190,10 @@ internal fun simplePaneSize(a: android.app.Activity): Pair<Int, Int> {
     val kit = Kit(a); val screen = a.resources.displayMetrics
     return (screen.widthPixels - kit.dp(16 + 12 - 4) - kit.dp(Dock.WIDE_BAR_DP) - 3 * kit.dp(SimpleHome.GAP)) / 3 to screen.heightPixels - kit.dp(12 + 12) - kit.dp(SimpleHome.BAR) - kit.dp(SimpleHome.GAP)
 }
+
+/** The colour behind what is on a pane: the panels' own is a little see-through. */
+internal fun simplePaneColour(c: android.content.Context): Int =
+    ColorUtils.compositeColors(Themes.color(c, R.color.panel), Themes.color(c, R.color.bg_bottom) or (0xFF shl 24))
 
 /** Tab selection shared with the home pane, over the panel outline chosen in Settings. */
 internal fun simpleTab(view: View, icon: ImageView, text: TextView, on: Boolean) {

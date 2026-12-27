@@ -111,6 +111,9 @@ object DriftGaugeMath {
     private const val DEMO_MS = 14_000L
     private val DEMO = listOf(0f to 12f, 0.30f to 27f, 0.46f to 148f, 0.56f to 146f, 0.68f to 6f, 0.78f to -44f, 0.90f to -38f, 1f to 12f)
 
+    /** This reading, or none when it is not a number that can be drawn: a round or a gradient of one throws. */
+    fun Float?.real(): Float? = this?.takeIf { it.isFinite() }
+
     /** The size of a power, without its sign. */
     fun formatPower(kw: Float?, locale: Locale = Locale.getDefault()): String = if (kw == null || !kw.isFinite()) "—" else formatKw(kw, locale)
 
