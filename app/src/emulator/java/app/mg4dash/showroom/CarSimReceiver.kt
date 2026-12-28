@@ -31,6 +31,8 @@ class CarSimReceiver : BroadcastReceiver() {
         if (intent.hasExtra("turn")) CarReadings.debugTurn = intent.getIntExtra("turn", 0)
         if (intent.hasExtra("gear")) VehicleActivity.MOCK_GEAR = intent.getIntExtra("gear", 1)
         if (intent.hasExtra("lights")) VehicleActivity.MOCK_LIGHTS = intent.getBooleanExtra("lights", false)
+        // The automatic look follows them too
+        if (intent.hasExtra("lights")) CarProps.setIntArea(app.mg4dash.ui.Themes.SIDE_LIGHTS, 0, if (intent.getBooleanExtra("lights", false)) 3 else 0, "sim lights")
         if (intent.hasExtra("locked")) VehicleActivity.MOCK_LOCKED = intent.getBooleanExtra("locked", true)
         if (intent.hasExtra("windows")) VehicleActivity.MOCK_WINDOWS = List(4) { intent.getIntExtra("windows", 0) / 100f }
         intent.getStringExtra("doors")?.takeIf { it.length >= 4 }?.let { d ->
