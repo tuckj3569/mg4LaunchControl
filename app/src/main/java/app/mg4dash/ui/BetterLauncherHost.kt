@@ -19,11 +19,13 @@ import app.mg4dash.car.VehicleState
 import app.mg4dash.car.CarReadings
 import app.mg4dash.climate.ClimateHold
 import app.mg4dash.energy.ChargeLimit
+import app.mg4dash.map.NavRepo
 import app.mg4dash.media.MediaHub
 import app.mg4dash.pages.PhoneActivity
 import app.mg4dash.pages.VehicleActivity
 import app.mg4dash.settings.SettingsActivity
 import app.mg4dash.showroom.Car3dShot
+import app.mg4dash.showroom.Car3dWay
 import app.mg4dash.showroom.CarLook
 import app.mg4dash.showroom.CarMotion
 import app.mg4dash.showroom.PlugState
@@ -191,7 +193,9 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
     }
 
     /** Where the car is, and from where it is seen. */
-    private fun aim(animate: Boolean) {
+    private fun aim(animate: Boolean) { frame(animate); paintRoute() }
+
+    private fun frame(animate: Boolean) {
         val w = view.width.takeIf { it > 0 } ?: return
         val drawer = k.dp(Better.DRAWER_W + 2 * Better.SIDE); val right = k.dp(Better.WIDGET_W + 48)
         val (left, end) = when (pane) {
@@ -214,9 +218,11 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
             BetterPane.APPS -> stage.pose(HeroView.APPS, HeroSide.DRIVE)
             BetterPane.MEDIA -> stage.pose(HeroView.MEDIA, HeroSide.DRIVE)
             BetterPane.CAR -> if (drive.tab == 1) stage.pose(HeroView.TYRES, HeroSide.DRIVE) else stage.pose(HeroView.CAR, HeroSide.DRIVE)
-            null -> stage.pose(if (behind && !viewAsked) HeroView.HOME else homeView, rear)
+            null -> stage.pose(if (onRoad) HeroView.ROUTE else if (behind && !viewAsked) HeroView.HOME else homeView, rear)
         }
-        stage.place(left, end - left, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(Better.CAR_TOP))
+        // The trip is over the car then
+        val top = if (nav != null && !onRoad) Better.TOP_H - 20 else Better.CAR_TOP
+        stage.place(left, end - left, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(top))
     }
 
     /** The car's view at home, kept; a touch on it goes to the next. Plugged in or in reverse it is seen from behind until touched. */
@@ -225,21 +231,53 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
     private val viewName = Better.text(a, "", 20f, medium = true).apply {
         background = Better.shape(a, Better.PILL, 18); setPadding(k.dp(18), k.dp(8), k.dp(18), k.dp(8)); visibility = View.GONE
     }
+    // ── The route: on the road in front of the car, at home ──
+
+    private var nav: NavRepo.Nav? = null
+    /** Another view chosen by a touch, until the route ends. */
+    private var routeOff = false
+    private val onRoad get() = nav != null && !routeOff && !behind && pane == null && !climateOpen && !styled
+    private val leftTraffic = Locale.getDefault().country.uppercase() in NavArrowView.LEFT_TRAFFIC
+    private val beside = FrameLayout.LayoutParams(k.dp(460), -2, Gravity.TOP or Gravity.START).apply { topMargin = k.dp(116) }
+
+    internal fun route(n: NavRepo.Nav?) {
+        val was = nav; nav = n
+        if (n == null) routeOff = false
+        if ((n == null) != (was == null)) aim(true) else paintRoute()
+    }
+
+    private fun paintRoute() {
+        val n = nav; val road = onRoad
+        top.route.show(n, road)
+        if (n == null || !road) { stage.car3d.way(null, 0f); return }
+        val shape = NavGlyph.shape(n, leftTraffic); val near = Car3dWay.nearness(n.distanceMeters)
+        stage.near = near; stage.car3d.way(shape, near)
+        // Its right edge just left of the arrow, wherever that reaches to
+        val edge = stage.routeLeft(shape) - k.dp(28)
+        val wide = (edge - k.dp(Better.SIDE)).toInt().coerceIn(k.dp(220), k.dp(460)); val left = (edge - wide).toInt().coerceAtLeast(k.dp(Better.SIDE))
+        if (left != beside.leftMargin || wide != beside.width) { beside.leftMargin = left; beside.width = wide; top.route.turn.layoutParams = beside }
+    }
+
     private val nameGone = Runnable { Better.fade(viewName, false, true) }
 
     private fun nextView(): Boolean {
         if (pane != null || climateOpen || styled) return false
         val all = HOME_VIEWS.keys.toList()
-        homeView = all[(all.indexOf(stage.view) + 1) % all.size]; viewAsked = true
-        prefs.raw.edit().putString(VIEW, homeView.name).apply()
+        when {
+            // Off the route's view to the one chosen before; past the last one, back to it
+            onRoad -> routeOff = true
+            nav != null && !behind && stage.view == all.last() -> routeOff = false
+            else -> { homeView = all[(all.indexOf(stage.view) + 1) % all.size]; viewAsked = true; prefs.raw.edit().putString(VIEW, homeView.name).apply() }
+        }
         aim(true)
-        viewName.text = a.getString(HOME_VIEWS.getValue(homeView)); Better.fade(viewName, true, true)
+        viewName.text = a.getString(if (onRoad) R.string.nav_route else HOME_VIEWS.getValue(homeView)); Better.fade(viewName, true, true)
         view.removeCallbacks(nameGone); view.postDelayed(nameGone, NAME_MS)
         return true
     }
 
     init {
         stage.onTap = ::nextView
+        view.addView(top.route.turn, beside)
         view.addView(viewName, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = k.dp(Better.BAR_H + 2 * Better.BAR_GAP) })
         aim(false)
     }
@@ -296,6 +334,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                     launch { CarBridge.driveRefused.collect { Toasts.show(a, R.string.dv_not_confirmed) } }
                     launch { CarBridge.state.collect { render(it) } }
                     launch { MediaHub.now.collect { widget.render(it); if (pane == BetterPane.MEDIA) sources.refresh() } }
+                    launch { NavRepo.nav.collect { route(it) } }
                     launch { ClimateHold.status.collect { keeper.keeper(it) } }
                     launch { while (true) { delay(20_000); keeper.keeper(ClimateHold.status.value) } }
                     launch { while (true) { top.tick(); delay(1_000) } }

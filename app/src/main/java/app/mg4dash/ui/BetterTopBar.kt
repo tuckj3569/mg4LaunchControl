@@ -58,14 +58,24 @@ internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> 
             said(R.string.better_perf_ram, n.ramUsed?.let { "${HeadPerf.gb(it)} / ${HeadPerf.gb(n.ramTotal!!)} GB" })).joinToString("  ·  ")
     }
 
+    /** Between the two: the trip, on a route. */
+    internal val route = RouteInfo(a)
+    private val readings = k.row()
+
     val view = FrameLayout(a).apply {
         // MG's fog light button, when it is there, is over the left corner
         val left = if (Dock.fogShown(a)) maxOf(Better.SIDE, Kit.fogSafeDp(a)) else Better.SIDE
         addView(battery, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.TOP).apply { leftMargin = k.dp(left); topMargin = k.dp(14) })
-        addView(k.row().apply {
+        addView(readings.apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(perf, k.lp(-2, -2, r = 18)); addView(inside, k.lp(-2, -2)); addView(outside, k.lp(-2, -2, l = 18)); addView(clock, k.lp(-2, -2, l = 24)); addView(connections, k.lp(-2, -2, l = 14))
         }, FrameLayout.LayoutParams(-2, k.dp(56), Gravity.END or Gravity.TOP).apply { rightMargin = k.dp(Better.SIDE); topMargin = k.dp(10) })
+        val between = FrameLayout.LayoutParams(-1, k.dp(56), Gravity.TOP).apply { topMargin = k.dp(10); leftMargin = k.dp(420); rightMargin = k.dp(420) }
+        addView(route.top, between)
+        // The readings on the right come and go: never under the trip
+        readings.addOnLayoutChangeListener { _, l, _, _, _, ol, _, _, _ ->
+            if (l != ol) { val m = width - l + k.dp(24); if (m != between.rightMargin) { between.rightMargin = m; route.top.post { route.top.layoutParams = between } } }
+        }
     }
 
     fun tick() { clock.text = app.mg4dash.system.Clock.hm(a, java.util.Date()) }

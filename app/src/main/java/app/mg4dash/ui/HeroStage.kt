@@ -17,8 +17,8 @@ import app.mg4dash.showroom.CarLook
 import app.mg4dash.showroom.CarMotion
 import app.mg4dash.showroom.PlugState
 
-/** The car on the launcher: at home and its three other views there, and one for each drawer. PAGE: the other 3D pages. */
-internal enum class HeroView { PAGE, HOME, CRUISE, WHEEL, LAUNCH, CAR, TYRES, APPS, ENERGY, KEEPER, MEDIA }
+/** The car on the launcher: at home and its three other views there, on a route, and one for each drawer. PAGE: the other 3D pages. */
+internal enum class HeroView { PAGE, HOME, CRUISE, WHEEL, LAUNCH, ROUTE, CAR, TYRES, APPS, ENERGY, KEEPER, MEDIA }
 
 /**
  * The whole screen behind everything else: the 3D car on a surface of its own behind the window, and the empty studio until it shows, or
@@ -72,12 +72,18 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
         private set
 
     /** The view and the side to show, for the next [place]. */
-    internal fun pose(to: HeroView, from: HeroSide) { view = to; side = from; car3d.launch = to == HeroView.LAUNCH }
+    internal fun pose(to: HeroView, from: HeroSide) { view = to; side = from; car3d.launch = to == HeroView.LAUNCH || to == HeroView.ROUTE }
+
+    /** How close the next turn is, 0 far to 1 there: the route's view follows it, unless the car is being turned by hand. */
+    internal var near = 0f
+        set(v) { if (field != v) { field = v; if (view == HeroView.ROUTE && !car3d.turned) aim(true) } }
 
     /** A touch on the car as it stands; false: it shows its other side. */
     internal var onTap: (() -> Boolean)? = null
 
     private var swept = false
+    /** The view last gone to: into the route's at once, slowly within it. */
+    private var was = HeroView.PAGE
 
     init {
         fallback.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -135,6 +141,8 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     private fun camera(w: Float, h: Float): Car3dCamera {
         val cx = zoneLeft + zoneWidth / 2f; val room = (h - topRoom - bottomRoom).coerceAtLeast(100f)
         val cy = topRoom + room * .54f
+        car3d.calm = view == HeroView.ROUTE && was == HeroView.ROUTE; was = view
+        if (view == HeroView.ROUTE) { car3d.room = null; return Car3dCamera.heroRoute(cx, cy, room, near) }
         val camera = when {
             view == HeroView.HOME -> if (side == HeroSide.DRIVE) Car3dCamera::heroHome else Car3dCamera::heroRear
             view == HeroView.CRUISE -> Car3dCamera::heroCruise
@@ -157,6 +165,12 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
             android.graphics.RectF(zoneLeft + pad, topRoom.toFloat(), zoneLeft + zoneWidth - pad, h - bottomRoom - pad) }
         car3d.room = r
         return if (r == null) c else c.fit(r.left, r.top, r.right, r.bottom)
+    }
+
+    /** The leftmost [shape] shows on the road in the route's view, once there, pixels. */
+    internal fun routeLeft(shape: NavGlyph.Shape): Float {
+        val room = (height - topRoom - bottomRoom).coerceAtLeast(100).toFloat()
+        return app.mg4dash.showroom.Car3dWay(shape).left(Car3dCamera.heroRoute(zoneLeft + zoneWidth / 2f, topRoom + room * .54f, room, near), app.mg4dash.showroom.Car3dWay.shift(near))
     }
 
     private fun aim(animate: Boolean) {

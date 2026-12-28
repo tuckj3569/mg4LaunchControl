@@ -53,6 +53,8 @@ internal class Car3dShot(
         val soc: Float = 0f, val mode: Int = 0, val paint: FloatArray? = null,
         /** How much of the charge's bar shows: it goes as the X-ray car comes. */
         val bar: Float = 1f,
+        /** On a route: how much of the longer road shows, the next manoeuvre on it and how much of that, how far its crossing is moved, how far its light has run (metres). */
+        val ahead: Float = 0f, val way: Car3dWay? = null, val wayShare: Float = 0f, val wayShift: Float = 0f, val wayRun: Float = 0f,
     )
 
     /** The climate running: [warm] or cool, optional airflow, defrost and seat/wheel heat glows. */
@@ -163,6 +165,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     // Made only for MG4 Hero: the Vehicle page never pays for them, nor fails with them
     private val studio by lazy { Program(FLAT_VERTEX, STUDIO_FRAGMENT) }
     private val stage by lazy { Program(FLAT_VERTEX, STAGE_FRAGMENT) }
+    // Made only on a route
+    private val route by lazy { Program(WAY_VERTEX, WAY_FRAGMENT) }
     // Made only for the X-ray car
     private val solid by lazy { Program(CAR_VERTEX, INSIDE_FRAGMENT) }
     private val shell by lazy { Program(CAR_VERTEX, SHELL_FRAGMENT) }
@@ -199,7 +203,12 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         val sight = s.camera.matrix(s.w, s.h); val eye = s.camera.eye()
         s.backdrop?.let { backdrop(s, it, w, h) }
         floor(s, sight, w, h)
-        s.floorFx?.let { floorFx(it, sight, s.look.light) }
+        s.floorFx?.let {
+            // Further than the car's own depth goes
+            val far = if (it.ahead > 0f) s.camera.matrix(s.w, s.h, Car3dCamera.ROAD_AHEAD) else sight
+            floorFx(it, far, s.look.light)
+            if (it.way != null && it.wayShare > 0f) way(it.way, it, far, s.look.light)
+        }
 
         val places = places(car, s)
         val x = s.xray; val within = inside
@@ -516,14 +525,37 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
         if (light) tinting()
         stage.use(); stage.matrix("uSight", sight); stage.set("uLight", if (light) 1f else 0f)
-        stage.set("uAt", 0f, 0f, 0f); stage.set("uAcross", STAGE_HALF, 0f, 0f); stage.set("uUp", 0f, 0f, -STAGE_HALF)
-        stage.set("uHalf", STAGE_HALF)
+        val half = STAGE_HALF + (STAGE_ROUTE - STAGE_HALF) * f.ahead
+        stage.set("uAt", 0f, 0f, 0f); stage.set("uAcross", half, 0f, 0f); stage.set("uUp", 0f, 0f, -half)
+        stage.set("uHalf", half)
+        // The road ahead goes no further than a crossing it turns off at
+        val end = f.way?.end?.let { it + f.wayShift }
+        stage.set("uEnd", if (end == null) 1000f else end + (1 - f.wayShare) * STAGE_ROUTE)
         stage.set("uRoad", f.road, f.roadAlpha)
         stage.set("uPower", f.power, f.phase)
         stage.set("uLamps", if (f.head) 1f else 0f, f.tail, if (f.left) 1f else 0f, if (f.right) 1f else 0f)
         stage.set("uBar", f.soc, f.mode.toFloat(), f.phase); stage.set("uBarShare", f.bar)
         f.paint.let { if (it == null) stage.set("uPaint", 0f, 0f, 0f) else stage.set("uPaint", sqrt(it[0]), sqrt(it[1]), sqrt(it[2])) }
         square()
+    }
+
+    /** The next manoeuvre on the road, over the floor and under the car. */
+    private fun way(w: Car3dWay, f: Car3dShot.FloorFx, sight: FloatArray, light: Boolean) {
+        GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ZERO, GLES20.GL_ONE)
+        route.use(); route.matrix("uSight", sight)
+        route.set("uShift", f.wayShift); route.set("uShare", f.wayShare); route.set("uRun", f.wayRun); route.set("uGlow", Car3dWay.GLOW)
+        if (light) { route.set("uWay", 0f, .50f, .47f); route.set("uRoad", .36f, .43f, .52f) } else { route.set("uWay", .17f, .90f, .83f); route.set("uRoad", .42f, .58f, .76f) }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        for (i in 0 until 2) GLES20.glEnableVertexAttribArray(i)
+        GLES20.glDisableVertexAttribArray(2)
+        for (s in w.strips) {
+            // The buffer's own place is left alone: the same one is drawn picture after picture
+            val first = s.duplicate().apply { position(0) }; val second = s.duplicate().apply { position(4) }
+            GLES20.glVertexAttribPointer(0, 4, GLES20.GL_FLOAT, false, Car3dWay.STRIDE * 4, first)
+            GLES20.glVertexAttribPointer(1, 2, GLES20.GL_FLOAT, false, Car3dWay.STRIDE * 4, second)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, s.capacity() / Car3dWay.STRIDE)
+        }
+        GLES20.glDisableVertexAttribArray(1)
     }
 
     private fun cabin(c: Car3dShot.Cabin, s: Car3dShot, sight: FloatArray, share: Float) {
@@ -624,6 +656,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         private const val SMALL = .03f
         /** How far MG4 Hero's floor effects reach from the car's middle, metres. */
         private const val STAGE_HALF = 7f
+        /** And on a route. */
+        private const val STAGE_ROUTE = 26f
         /** Each lamp's halo: how strong, and how far it goes beyond the lamp (metres). */
         private val HALOS = mapOf(
             Car3dModel.Use.DAYTIME to (.34f to .16f), Car3dModel.Use.HEADLIGHT to (.60f to .26f), Car3dModel.Use.TAIL to (.24f to .13f),
@@ -848,6 +882,44 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             varying vec2 vP;
             void main() { vP = aPos.xy; gl_Position = uSight * vec4(uAt + uAcross * aPos.x + uUp * aPos.y, 1.0); }"""
 
+        /** A band of [Car3dWay] on the floor: all of it but its first corners moved along the road with the crossing. */
+        private const val WAY_VERTEX = """
+            attribute vec4 aPos; attribute vec2 aNrm;
+            uniform mat4 uSight; uniform float uShift;
+            varying vec4 vB; varying vec2 vAt;
+            void main() {
+                float moved = max(aNrm.y < 0.5 ? 1.0 : 0.0, step(0.0001, aPos.z));
+                vB = vec4(aPos.z + moved * uShift * aNrm.y, aPos.w, aNrm);
+                vAt = vec2(aPos.x, aPos.y + moved * uShift);
+                gl_Position = uSight * vec4(aPos.x, 0.01, aPos.y + moved * uShift, 1.0);
+            }"""
+
+        /** The way: full of light, its edge glowing, brighter lengths running along it. The road under it: a faint surface between two lines. */
+        private const val WAY_FRAGMENT = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            varying vec4 vB; varying vec2 vAt;
+            uniform float uShare; uniform float uRun; uniform float uGlow; uniform vec3 uWay; uniform vec3 uRoad;
+            void main() {
+                float d = abs(vB.y) - vB.z;
+                float in_ = 1.0 - smoothstep(-0.10, 0.04, d);
+                vec3 c; float a;
+                if (vB.w > 0.5) {
+                    float g = clamp(1.0 - d / uGlow, 0.0, 1.0);
+                    float t = fract((vB.x - uRun) / 3.2); t *= 1.0 - smoothstep(0.72, 1.0, t);
+                    a = max(in_ * (0.80 + 0.20 * t * t), 0.38 * g * g) * smoothstep(0.0, 3.0, vB.x);
+                    c = uWay + (1.0 - uWay) * 0.30 * t * t * t * in_;
+                } else {
+                    float line = smoothstep(-0.18, -0.10, d) * in_;
+                    a = (0.10 * in_ + 0.50 * line) * smoothstep(0.0, 2.5, vB.x) * (1.0 - smoothstep(5.0, 9.5, abs(vAt.x))) * (1.0 - smoothstep(18.0, 26.0, vAt.y)) * smoothstep(1.5, 5.0, vAt.y);
+                    c = uRoad;
+                }
+                gl_FragColor = vec4(c, 1.0) * a * uShare;
+            }"""
+
         private const val HALO_FRAGMENT = """
             precision mediump float;
             varying vec2 vP;
@@ -878,7 +950,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             precision mediump float;
             #endif
             varying vec2 vP;
-            uniform float uHalf; uniform float uLight; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform float uBarShare; uniform vec3 uPaint;
+            uniform float uHalf; uniform float uLight; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform float uBarShare; uniform vec3 uPaint; uniform float uEnd;
             float band(float v, float at, float wide) { return 1.0 - smoothstep(wide * 0.4, wide, abs(v - at)); }
             void main() {
                 float x = vP.x * uHalf; float z = -vP.y * uHalf; float ax = abs(x);
@@ -888,8 +960,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                 if (uRoad.y > 0.0) {
                     float dash = step(0.45, fract((z + uRoad.x) / 1.6));
                     float lanes = band(ax, 2.1, 0.05) * dash + 0.35 * band(ax, 3.6, 0.04);
-                    float cross_ = band(fract((z + uRoad.x) / 1.6), 0.5, 0.012) * (1.0 - smoothstep(1.2, 3.6, ax));
-                    c += vec3(0.30, 0.42, 0.55) * (lanes + 0.35 * cross_) * uRoad.y * (1.0 - 0.45 * uLight);
+                    float cross_ = band(fract((z + uRoad.x) / 1.6), 0.5, 0.012) * (1.0 - smoothstep(1.2, 3.6, ax)) * (1.0 - smoothstep(6.0, 11.0, abs(z)));
+                    c += vec3(0.30, 0.42, 0.55) * (lanes + 0.35 * cross_) * (1.0 - smoothstep(uEnd - 1.5, uEnd, z)) * uRoad.y * (1.0 - 0.45 * uLight);
                 }
                 float p = uPower.x;
                 if (p > 0.02) {

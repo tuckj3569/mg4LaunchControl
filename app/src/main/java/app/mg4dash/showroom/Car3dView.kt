@@ -208,6 +208,23 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     var launch = false
         set(v) { if (field != v) { field = v; wake() } }
     private var lean = 1f
+
+    /** On a route: the next manoeuvre on the road ahead (null: none) and how close it is, 0 far to 1 there. */
+    fun way(to: app.mg4dash.ui.NavGlyph.Shape?, near: Float) {
+        val at = Car3dWay.shift(near)
+        if (to == wayTo && (to == null || at == wayShiftTo)) return
+        wayTo = to; wayShiftTo = at
+        wake()
+    }
+    private var wayTo: app.mg4dash.ui.NavGlyph.Shape? = null
+    private var way: Car3dWay? = null
+    private var ahead = 0f
+    private var wayShare = 0f
+    private var wayShift = 0f
+    private var wayShiftTo = 0f
+    private var wayRun = 0f
+    /** The view glides slowly to its place, at the pace of the road: the turn coming closer. */
+    var calm = false
     /** The camera moved: what is laid over the car by it moves with it. */
     var onCamera: ((Car3dCamera) -> Unit)? = null
     val currentCamera: Car3dCamera? get() = camera?.let(::appliedCamera)
@@ -350,7 +367,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         val c = camera ?: return
         // Full 60 fps during camera sweeps, orbits, flings, or X-ray morphs; 30 fps for steady cruising
         val xrayTarget = if (xrayMode) 1f else 0f
-        val moving = goal?.let { !c.near(it) } == true || yawVel != 0f || pitchVel != 0f || abs(xrayMix - xrayTarget) > 1e-3f
+        val moving = !calm && goal?.let { !c.near(it) } == true || yawVel != 0f || pitchVel != 0f || abs(xrayMix - xrayTarget) > 1e-3f
         val again = Choreographer.getInstance()
         if (!moving && skip) { skip = false; ticking = true; again.postFrameCallback(tick); return }
         skip = true
@@ -391,7 +408,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         }
         goal?.let { g ->
             val c = camera ?: g
-            if (c.near(g)) camera = g else { camera = c.towards(g, 1 - exp(-dt * if (turned) 16f else if (hero) 6f else 7f)); busy = true }
+            if (c.near(g)) camera = g else { camera = c.towards(g, 1 - exp(-dt * if (turned) 16f else if (calm) 2.2f else if (hero) 6f else 7f)); busy = true }
         }
         if (spin != 0f || spinTo != 0f) {
             val dv = CarMotion.ACCEL * dt; val before = spin
@@ -437,9 +454,11 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         // MG4Dash's own studio floor: the road running with the car, the power's stream, the charge's pulse
         if (hero) {
             speedMps = abs(spin) / abs(CarMotion.degreesPerSecond(36f, false)).coerceAtLeast(1f) * 10f
-            val to = if (speedMps > .3f) 1f else 0f
+            val rolling = speedMps > .3f
+            val to = if (rolling || wayTo != null) 1f else 0f
             roadAlpha += (to - roadAlpha).coerceIn(-dt * 2f, dt * 2f)
-            if (roadAlpha > 0f) { road = (road + (if (spin > 0f) 1 else -1) * minOf(speedMps * .4f, ROAD_MOST) * dt) % ROAD_PERIOD; if (to > 0f || roadAlpha != to) busy = true }
+            if (roadAlpha > 0f) { road = (road + (if (spin > 0f) 1 else -1) * minOf(speedMps * .4f, ROAD_MOST) * dt) % ROAD_PERIOD; if (rolling || roadAlpha != to) busy = true }
+            if (way(dt)) busy = true
             power += (powerTo - power).coerceIn(-dt * 2.5f, dt * 2.5f)
             if (power != powerTo || power != 0f) busy = true
             if (power != 0f) phase = (phase + dt * (.5f + abs(power))) % 1f
@@ -458,6 +477,21 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         return busy
     }
 
+    /** The manoeuvre comes, goes, or gives way to the next, once the last has faded; true while it moves. */
+    private fun way(dt: Float): Boolean {
+        if (wayTo == null && way == null && ahead == 0f) return false
+        val was = listOf(ahead, wayShare, wayShift, way)
+        ahead += ((if (wayTo != null) 1f else 0f) - ahead).coerceIn(-dt * 2f, dt * 2f)
+        if (way?.shape != wayTo) {
+            wayShare = maxOf(0f, wayShare - dt * 4f)
+            if (wayShare == 0f) { way = wayTo?.let(::Car3dWay); wayShift = wayShiftTo }
+        } else if (way != null) wayShare = minOf(1f, wayShare + dt * 3f)
+        wayShift = if (abs(wayShift - wayShiftTo) < .01f) wayShiftTo else wayShift + (wayShiftTo - wayShift) * (1 - exp(-dt * 2.2f))
+        // Its light runs with the car: nothing is drawn again and again at a red light
+        if (speedMps > .3f) wayRun = (wayRun + dt * (1.5f + minOf(speedMps * .3f, 5f))) % WAY_PERIOD
+        return was != listOf(ahead, wayShare, wayShift, way)
+    }
+
     internal fun shot(now: Long): Car3dShot {
         val lit = signal != CarMotion.Signal.NONE && CarMotion.blinkOn(now - signalSince)
         val hazard = now < hazardUntil && CarMotion.blinkOn(now - hazardSince)
@@ -468,7 +502,8 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         // The floor goes with the car over it, never at once: the colour it throws, the charge's bar
         val floorPaint = if (!showXray) look.paint else FloatArray(3) { look.paint[it] + (SHELL[it] - look.paint[it]) * xrayMix }
         val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
-            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, floorPaint, 1f - xrayMix)
+            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, floorPaint, 1f - xrayMix,
+            ahead, way, wayShare, wayShift, wayRun)
         val liveCabin = cabin?.let { c ->
             Car3dShot.Cabin(c.warm, c.power, cabinPhase, c.face, c.feet, c.screen, c.defrostFront, c.defrostRear, c.seatL, c.seatR, c.wheelHeat, c.rhd)
         }
@@ -574,6 +609,8 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         private val SWEEP = Math.toRadians(14.0).toFloat()
         private const val ROAD_MOST = 6f
         private const val ROAD_PERIOD = 1.6f
+        /** Between two brighter lengths of the way, metres: as its shader has it. */
+        private const val WAY_PERIOD = 3.2f
 
         private const val SPRING = (2 * PI * 1.4).toFloat()
         private const val DAMPING = .55f

@@ -21,13 +21,13 @@ internal data class Car3dCamera(
     fun looks() = floatArrayOf(cos(pitch) * cos(yaw), sin(pitch), -cos(pitch) * sin(yaw))
     fun eye() = looks().let { floatArrayOf(tx - it[0] * distance, ty - it[1] * distance, tz - it[2] * distance) }
 
-    /** World to clip space (column by column, as OpenGL reads it) for a view of [w] × [h] pixels. */
-    fun matrix(w: Float, h: Float): FloatArray {
+    /** World to clip space (column by column, as OpenGL reads it) for a view of [w] × [h] pixels, and [beyond] metres past what is looked at. */
+    fun matrix(w: Float, h: Float, beyond: Float = FAR): FloatArray {
         val d = looks(); val e = eye()
         val right = floatArrayOf(-sin(yaw) * -1f, 0f, cos(yaw))   // d × up, level
         val up = cross(right, d)
         // Depth over the car and its floor only: finer, even from 60 m
-        val near = max(.3f, distance - NEAR); val far = distance + FAR
+        val near = max(.3f, distance - NEAR); val far = distance + beyond
         val zoom = 2 * scale * distance
         val ax = 2 * cx / w - 1; val ay = 1 - 2 * cy / h
         val rows = arrayOf(
@@ -81,6 +81,8 @@ internal data class Car3dCamera(
         kotlin.math.abs(scale / o.scale - 1) < 5e-4f && kotlin.math.abs(distance / o.distance - 1) < 2e-3f
 
     companion object {
+        /** Past the car as far as a route's road is drawn. */
+        const val ROAD_AHEAD = 34f
         /** The height looked at: about the middle of the car. */
         const val LOOK_AT_Y = .7f
         /** The car's furthest points, metres: its wheels, its rounded corners, its roof and its mirrors. */
@@ -151,6 +153,17 @@ internal data class Car3dCamera(
 
         /** Cruising: from behind and a little above, the road ahead of it, its turning wheels hardly seen. */
         fun heroCruise(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_CRUISE_YAW, -13f, cx, cy, room, h)
+
+        /**
+         * On a route: straight behind the car and well back, the road and the next turn ahead of it. [near] 0 far from the turn to 1 there:
+         * then from higher up, the crossing close in front, the whole car and its lamps still in the picture.
+         */
+        fun heroRoute(cx: Float, cy: Float, h: Float, near: Float): Car3dCamera {
+            fun from(pitch: Float, distance: Float, scale: Float, down: Float, z: Float) =
+                Car3dCamera(Math.toRadians(270.0).toFloat(), Math.toRadians(pitch.toDouble()).toFloat(), distance, h * scale, cx, cy + h * down, tz = z)
+            val t = near.coerceIn(0f, 1f); val soft = t * t * (3 - 2 * t)
+            return from(-17f, 8.4f, .235f, .094f, 0f).towards(from(-26f, 11f, .183f, .062f, .8f), soft)
+        }
 
         /** Launching: from its left, just over the road, where the body is seen to squat and dive. */
         fun heroLaunch(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_LAUNCH_YAW, -3f, cx, cy, room, h)
