@@ -18,19 +18,29 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** The 3D launcher's look and its small parts: smoked glass over the dark studio, electric blue for what is on. */
+/** The 3D launcher's look and its small parts: smoked glass over the dark studio, white cards over the light one, electric blue for what is on. */
 internal object Better {
     const val BLUE = 0xFF1E88E5.toInt()
-    const val TEAL = 0xFF2CE5D5.toInt()
-    const val COOL = 0xFF4A86E8.toInt()
-    const val WARM = 0xFFE05252.toInt()
-    const val AMBER = 0xFFFFA63D.toInt()
-    const val PILL = 0xD8161C26.toInt()
-    const val CARD = 0xE0151B24.toInt()
-    const val TILE = 0xC8212936.toInt()
-    const val EDGE = 0x24FFFFFF
-    const val TEXT = 0xFFF4F6F9.toInt()
-    const val SUB = 0xFFAAB4C0.toInt()
+    const val WHITE = 0xFFFFFFFF.toInt()
+
+    /** The launcher in its light look: set as it is made, before anything of it (it is made again when the look changes). */
+    @Volatile var light = false
+    private fun of(dark: Long, day: Long) = (if (light) day else dark).toInt()
+
+    val TEAL get() = of(0xFF2CE5D5, 0xFF00857A)
+    val COOL get() = of(0xFF4A86E8, 0xFF1F63CF)
+    val WARM get() = of(0xFFE05252, 0xFFC62F2F)
+    val AMBER get() = of(0xFFFFA63D, 0xFFB85C00)
+    val PILL get() = of(0xD8161C26, 0xE6FFFFFF)
+    val CARD get() = of(0xE0151B24, 0xF2FFFFFF)
+    val TILE get() = of(0xC8212936, 0xFFE8ECF1)
+    val EDGE get() = of(0x24FFFFFF, 0x1F101820)
+    val TEXT get() = of(0xFFF4F6F9, 0xFF10161E)
+    val SUB get() = of(0xFFAAB4C0, 0xFF52606F)
+    /** What is empty of a bar or a dot not lit. */
+    val OFF get() = of(0x3DFFFFFF, 0x38101820)
+    /** A button waiting for its second touch. */
+    val ASK get() = of(0xFFFFB454, 0xFFA85200)
 
     /** The bar at the bottom and what is left around it, the bar at the top, a drawer's width, dp. */
     const val BAR_H = 78
@@ -140,11 +150,11 @@ internal class BetterTile(
         view.contentDescription = label.text
         view.isSelected = on
         view.background = when {
-            asking -> Better.shape(c, Better.faded(HeroGlass.ASK, 0x26), 14, HeroGlass.ASK)
+            asking -> Better.shape(c, Better.faded(Better.ASK, 0x26), 14, Better.ASK)
             on -> Better.shape(c, active, 14, 0x55FFFFFF)
             else -> Better.shape(c, Better.TILE, 14)
         }
-        val fg = if (asking) HeroGlass.ASK else if (on) 0xFFFFFFFF.toInt() else Better.TEXT
+        val fg = if (asking) Better.ASK else if (on) Better.WHITE else Better.TEXT
         image.setColorFilter(fg); label.setTextColor(fg)
     }
 
@@ -177,11 +187,12 @@ internal class BetterSlider(c: Context, private val moved: (Float, Boolean) -> U
     override fun onDraw(canvas: Canvas) {
         val h = 12 * d; val r = height / 2f - 2 * d; val y = height / 2f
         box.set(0f, y - h / 2, width.toFloat(), y + h / 2)
-        paint.color = 0x33FFFFFF; canvas.drawRoundRect(box, h / 2, h / 2, paint)
+        paint.color = Better.OFF; canvas.drawRoundRect(box, h / 2, h / 2, paint)
         val knob = minOf(r, 14 * d); val x = knob + (width - 2 * knob) * value
         box.right = x
         paint.color = Better.BLUE; canvas.drawRoundRect(box, h / 2, h / 2, paint)
-        paint.color = 0xFFFFFFFF.toInt(); canvas.drawCircle(x, y, knob, paint)
+        if (Better.light) { paint.color = Better.OFF; canvas.drawCircle(x, y, knob + 1.5f * d, paint) }
+        paint.color = Better.WHITE; canvas.drawCircle(x, y, knob, paint)
     }
 
     @SuppressLint("ClickableViewAccessibility")

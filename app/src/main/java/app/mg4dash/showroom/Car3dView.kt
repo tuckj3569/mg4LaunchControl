@@ -466,7 +466,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         return Car3dShot(width.toFloat(), height.toFloat(), activeCam,
             Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
             connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },
-            backdrop, fx, liveCabin, coat,
+            backdrop, fx, liveCabin, if (look.light) 0f else coat,
             if (!showXray) null else Car3dShot.Xray(charge, limit, heat, if (connected?.flowing != true) 0 else if (connected.mode == PlugMode.V2L) -1 else 1, fast,
                 if (connected?.flowing == true) 0f else drive, run),
             xrayMix,

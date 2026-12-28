@@ -37,7 +37,7 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
 
     private inner class Button(icon: Int, name: Int, val pane: BetterPane?, onClick: () -> Unit) {
         private val image = Better.icon(a, icon)
-        private val cross = Better.text(a, "✕", 28f, 0xFFFFFFFF.toInt(), medium = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        private val cross = Better.text(a, "✕", 28f, Better.WHITE, medium = true).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         private val label = a.getString(name)
         val view = FrameLayout(a).apply {
             isClickable = true; isFocusable = true; contentDescription = label
@@ -100,7 +100,7 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
             this.level = level
             image.setImageResource(icon)
             image.setColorFilter(if (level > 0) Better.AMBER else Better.TEXT)
-            dots.forEachIndexed { i, d -> d.background = Better.shape(a, if (i < level) Better.AMBER else 0x3DFFFFFF, 2, 0) }
+            dots.forEachIndexed { i, d -> d.background = Better.shape(a, if (i < level) Better.AMBER else Better.OFF, 2, 0) }
         }
     }
 
@@ -161,7 +161,7 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
     fun show(pane: BetterPane?, climateOpen: Boolean) {
         for (b in leftButtons + rightButtons) b.open(b.pane != null && b.pane == pane)
         climate.isSelected = climateOpen
-        climate.background = if (climateOpen) Better.shape(a, 0x33FFFFFF, 16) else null
+        climate.background = if (climateOpen) Better.shape(a, Better.OFF, 16) else null
     }
 
     fun render(s: VehicleState) {
@@ -181,14 +181,14 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
         temperature.text = if (s.hvacOn == false) a.getString(R.string.sc_off) else VehicleState.tempLabel(s.driverTemp)
         temperature.alpha = if (s.hvacOn == false) .7f else 1f
         val tone = AirTone.of(AirTone.setPoint(s.driverTemp), s.outsideTemp, s.acOn, airTone).also { airTone = it }
-        val color = if (on) AirFlow.colour(AirTone.shown(tone, prefs.airNeutral), day = false) else 0x44FFFFFF
+        val color = if (on) AirFlow.colour(AirTone.shown(tone, prefs.airNeutral), day = Better.light) else Better.OFF
         // Brightest in its middle, as a glow
         underline.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(Better.faded(color, 0x20), color, Better.faded(color, 0x20))).apply { cornerRadius = k.dp(3).toFloat() }
         val inner = on && s.recirc == 0
         recirc.isSelected = inner
         recirc.background = if (inner) Better.shape(a, Better.BLUE, 16, 0x55FFFFFF) else null
-        recircIcon.setColorFilter(if (inner) 0xFFFFFFFF.toInt() else Better.TEXT)
+        recircIcon.setColorFilter(if (inner) Better.WHITE else Better.TEXT)
     }
 
     internal companion object {

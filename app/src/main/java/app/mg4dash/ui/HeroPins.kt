@@ -19,6 +19,7 @@ import kotlin.math.sqrt
  */
 internal class HeroPins(private val context: Context, private val stage: HeroStage) {
     private val d = context.resources.displayMetrics.density
+    private val light = Themes.isLight(context)
 
     inner class Pin(
         val x: Float,
@@ -167,11 +168,11 @@ internal class HeroPins(private val context: Context, private val stage: HeroSta
     private fun pill(accent: Int?) = GradientDrawable().apply {
         cornerRadius = 12 * d
         if (accent != null) {
-            setColor(0xE210161D.toInt())
+            setColor(if (light) 0xF2FFFFFF.toInt() else 0xE210161D.toInt())
             setStroke(maxOf(2, (1.5f * d).toInt()), (accent and 0x00FFFFFF) or (0xE6 shl 24))
         } else {
-            setColor(0xDC121820.toInt())
-            setStroke(maxOf(1, d.toInt()), HeroGlass.LINE)
+            setColor(if (light) 0xEBFFFFFF.toInt() else 0xDC121820.toInt())
+            setStroke(maxOf(1, d.toInt()), if (light) 0x33101820 else 0x24FFFFFF)
         }
     }
 }

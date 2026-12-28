@@ -51,15 +51,21 @@ internal class HeroClimatePanel(
     private var lastState = VehicleState()
 
     private val activeBlue = Better.BLUE
-    private val activeAmber = 0xFFD98E2B.toInt()
-    private val capsuleBg = 0xD8141820.toInt()
-    private val tileOffBg = 0xC81E242E.toInt()
-    private val tileOffStroke = 0x3AFFFFFF.toInt()
+    private val light = Better.light
+    private val activeAmber = if (light) 0xFFB86A0C.toInt() else 0xFFD98E2B.toInt()
+    private val capsuleBg = if (light) 0xEBFFFFFF.toInt() else 0xD8141820.toInt()
+    private val tileOffBg = if (light) Better.TILE else 0xC81E242E.toInt()
+    private val tileOffStroke = if (light) Better.EDGE else 0x3AFFFFFF
+    /** A button's words when off, and what is always said. */
+    private val quiet = if (light) 0xFF3A4654.toInt() else 0xFFC5CDD8.toInt()
+    private val strong = if (light) Better.TEXT else 0xFFF2F4F7.toInt()
+    /** The picture's shade under the bars. */
+    private val shade = if (light) 0xDDE2E8 else 0x090C11
 
     // ── Widescreen 1920×720 MG4 dashboard backdrop + Steering wheel heat glow ──
 
     private val dashImage = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_XY }
-    private val air = AirFlow(a, heroDash = true).apply { day = false }
+    private val air = AirFlow(a, heroDash = true).apply { day = light }
 
     private val wheelGlow = object : View(a) {
         var on = false
@@ -98,13 +104,13 @@ internal class HeroClimatePanel(
     private val topVignette = View(a).apply {
         background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xE0090C11.toInt(), 0x55090C11.toInt(), 0x00090C11),
+            intArrayOf(Better.faded(shade, 0xE0), Better.faded(shade, 0x55), Better.faded(shade, 0)),
         )
     }
     private val bottomVignette = View(a).apply {
         background = GradientDrawable(
             GradientDrawable.Orientation.BOTTOM_TOP,
-            intArrayOf(0xE6090C11.toInt(), 0x60090C11.toInt(), 0x00090C11),
+            intArrayOf(Better.faded(shade, 0xE6), Better.faded(shade, 0x60), Better.faded(shade, 0)),
         )
     }
 
@@ -133,7 +139,7 @@ internal class HeroClimatePanel(
 
     private fun paintModePill(v: TextView, on: Boolean) {
         v.background = if (on) roundedBg(activeBlue, 0x66FFFFFF, 12f) else null
-        v.setTextColor(if (on) 0xFFFFFFFF.toInt() else 0xFFC5CDD8.toInt())
+        v.setTextColor(if (on) Better.WHITE else quiet)
     }
 
     private fun iconButton(iconRes: Int, cd: String, onClick: () -> Unit): ImageView = ImageView(a).apply {
@@ -183,13 +189,13 @@ internal class HeroClimatePanel(
                 Lit.AUTO -> roundedBg((active and 0x00FFFFFF) or (0x52 shl 24), active, 14f)
                 Lit.OFF -> roundedBg(tileOffBg, tileOffStroke, 14f)
             }
-            val fg = if (to == Lit.OFF) 0xFFC5CDD8.toInt() else 0xFFFFFFFF.toInt()
+            val fg = if (to == Lit.OFF) quiet else if (to == Lit.AUTO && light) strong else Better.WHITE
             icon.setColorFilter(fg); name.setTextColor(fg)
-            dots.forEachIndexed { i, d -> d.background = roundedBg(if (i < level) 0xFFFFFFFF.toInt() else 0x3DFFFFFF, 0, 2f) }
+            dots.forEachIndexed { i, d -> d.background = roundedBg(if (i < level) fg else Better.OFF, 0, 2f) }
         }
     }
 
-    private fun divider() = View(a).apply { setBackgroundColor(HeroGlass.LINE) }
+    private fun divider() = View(a).apply { setBackgroundColor(Better.EDGE) }
 
     // ── Top-Left: Power · AUTO (hold: its air flow) · A/C (hold: the cycle) · ECO ──
 
@@ -197,7 +203,7 @@ internal class HeroClimatePanel(
     private val bAuto = modePill(a.getString(R.string.chip_auto)) { CarBridge.toggleAuto() }.apply { AutoAirVolume.attach(a, this) }
     private val bAc = modePill(a.getString(R.string.hero_ac)) {}.apply { AcCycle.attach(this) }
     private val bEco = modePill("ECO") { CarBridge.toggleEco() }
-    private val bOptions = iconButton(R.drawable.ic_settings, a.getString(R.string.hero_climate_options)) { showOptions() }.apply { setColorFilter(0xFFC5CDD8.toInt()) }
+    private val bOptions = iconButton(R.drawable.ic_settings, a.getString(R.string.hero_climate_options)) { showOptions() }.apply { setColorFilter(quiet) }
 
     private val topLeftCapsule = k.row().apply {
         background = roundedBg(capsuleBg, tileOffStroke, 18f)
@@ -215,12 +221,12 @@ internal class HeroClimatePanel(
     private val fanIcon = ImageView(a).apply {
         setImageResource(R.drawable.ic_fan)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setColorFilter(0xFFF2F4F7.toInt())
+        setColorFilter(strong)
     }
     internal val fanVal = TextView(a).apply {
         textSize = 24f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(0xFFF2F4F7.toInt())
+        setTextColor(strong)
         gravity = Gravity.CENTER
         includeFontPadding = false
     }
@@ -244,11 +250,11 @@ internal class HeroClimatePanel(
         text = sym
         textSize = 32f
         typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        setTextColor(0xFFF2F4F7.toInt())
+        setTextColor(strong)
         gravity = Gravity.CENTER
         includeFontPadding = false
         contentDescription = a.getString(cd)
-        background = roundedBg(0xAA1F2530.toInt(), 0x22FFFFFF, 12f)
+        background = roundedBg(if (light) tileOffBg else 0xAA1F2530.toInt(), if (light) tileOffStroke else 0x22FFFFFF, 12f)
         isClickable = true; isFocusable = true
         Better.holdToRepeat(this, action)
     }
@@ -298,7 +304,7 @@ internal class HeroClimatePanel(
             if (changed) post { placeDash() }
         }
     }.apply {
-        setBackgroundColor(0xFF0A0D12.toInt())
+        setBackgroundColor(android.graphics.Color.BLACK or shade)
         addView(dashImage, FrameLayout.LayoutParams(-1, -1))
         addView(air, FrameLayout.LayoutParams(-1, -1))
         addView(wheelGlow, FrameLayout.LayoutParams(-1, -1))
@@ -390,14 +396,14 @@ internal class HeroClimatePanel(
 
         airTone = AirTone.of(AirTone.setPoint(s.driverTemp), s.outsideTemp, s.acOn, airTone)
         val tone = AirTone.shown(airTone!!, prefs.airNeutral)
-        val streamColor = AirFlow.colour(tone, day = false)
+        val streamColor = AirFlow.colour(tone, day = light)
 
         fanGauge.onColor = streamColor
         // In AUTO the car picks the speed: no level of ours is lit
         fanGauge.value = if (on && !autoOn) steps(realFan ?: 0) else 0
 
         bPower.background = if (on) roundedBg(activeBlue, 0x66FFFFFF, 12f) else null
-        bPower.setColorFilter(if (on) 0xFFFFFFFF.toInt() else 0xFFC5CDD8.toInt())
+        bPower.setColorFilter(if (on) Better.WHITE else quiet)
         paintModePill(bAuto, autoOn); AutoAirVolume.paint(bAuto, s.autoAirVolume)
         paintModePill(bAc, on && s.acOn == true); AcCycle.paint(bAc)
         bEco.visibility = if (CarBridge.ecoShown) View.VISIBLE else View.GONE
@@ -426,7 +432,12 @@ internal class HeroClimatePanel(
         air.power = if (!on) 0f else if (autoOn || realFan == null || realFan == 0) .55f else .2f + .8f * realFan / VehicleState.FAN_MAX
         air.face = face; air.feet = feet; air.screen = scr; air.defrost = s.defrostFront == true
         air.invalidate()
-        dashImage.colorFilter = if (on) null else ColorMatrixColorFilter(ColorMatrix().apply { setScale(.72f, .72f, .72f, 1f) })
+        dashImage.colorFilter = when {
+            // By day the same dashboard in a light trim: its blacks lifted, its lines kept
+            light -> { val k = .92f; val lift = if (on) 104f else 128f; ColorMatrixColorFilter(floatArrayOf(k, 0f, 0f, 0f, lift, 0f, k, 0f, 0f, lift + 3f, 0f, 0f, k, 0f, lift + 8f, 0f, 0f, 0f, 1f, 0f)) }
+            on -> null
+            else -> ColorMatrixColorFilter(ColorMatrix().apply { setScale(.72f, .72f, .72f, 1f) })
+        }
     }
     private fun placeDash() {
         val w = backdrop.width.toFloat()

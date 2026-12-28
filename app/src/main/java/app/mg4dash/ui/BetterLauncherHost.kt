@@ -201,7 +201,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         val rear = if (behind) HeroSide.KEEPER else HeroSide.DRIVE
         when (pane) {
             BetterPane.ENERGY -> stage.pose(HeroView.ENERGY, HeroSide.DRIVE)
-            BetterPane.KEEPER -> stage.pose(HeroView.KEEPER, HeroSide.DRIVE)
+            BetterPane.KEEPER -> stage.pose(HeroView.KEEPER, rear)
             BetterPane.CAR -> if (drive.tab == 1) stage.pose(HeroView.TYRES, HeroSide.DRIVE) else stage.pose(HeroView.KEEPER, rear)
             else -> stage.pose(HeroView.HOME, rear)
         }

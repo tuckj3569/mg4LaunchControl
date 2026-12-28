@@ -32,6 +32,9 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     private val climate: Boolean = false,
     /** Long-press action on the 3D car (null disables haptic + long-press). */
     private val onLongPress: (() -> Unit)? = style) : FrameLayout(a) {
+    private val light = Themes.isLight(a)
+    private val base = if (light) BASE_LIGHT else BASE
+    private val glow = if (light) GLOW_LIGHT else GLOW
     internal val car3d = Car3dView(a, onTop = false, xray = xray)
     /** Over the 3D car until it shows: the studio's colour. */
     internal val fallback = View(a)
@@ -75,13 +78,13 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
 
     init {
         fallback.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.BLACK or GLOW, Color.BLACK or BASE))
+            intArrayOf(Color.BLACK or glow, Color.BLACK or base))
         addView(car3d, LayoutParams(-1, -1))
         addView(fallback, LayoutParams(-1, -1))
         addView(touch, LayoutParams(0, -1))
         addView(overlay, LayoutParams(-1, -1))
         car3d.onShowing = { choose() }
-        car3d.backdrop = Car3dShot.Backdrop(BASE, GLOW)
+        car3d.backdrop = Car3dShot.Backdrop(base, glow)
         touch.setOnTouchListener(object : OnTouchListener {
             private val gestures = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
@@ -114,7 +117,7 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     }
 
     /** Paint and roof as now chosen. */
-    internal fun repaint() = car3d.paint(look, false)
+    internal fun repaint() = car3d.paint(look, light)
 
     /** The car turned to show this side. */
     internal fun face(to: HeroSide) { side = to; aim(true) }
@@ -183,5 +186,8 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
         /** The studio, darkest away from the car. */
         private const val BASE = 0x05080B
         private const val GLOW = 0x1D262D
+        /** By day: a white room, greyer away from the car. */
+        private const val BASE_LIGHT = 0xC6CDD5
+        private const val GLOW_LIGHT = 0xFAFBFC
     }
 }

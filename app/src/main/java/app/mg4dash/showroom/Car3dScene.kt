@@ -186,7 +186,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         val sight = s.camera.matrix(s.w, s.h); val eye = s.camera.eye()
         s.backdrop?.let { backdrop(s, it, w, h) }
         floor(s, sight, w, h)
-        s.floorFx?.let { floorFx(it, sight) }
+        s.floorFx?.let { floorFx(it, sight, s.look.light) }
 
         val places = places(car, s)
         val x = s.xray; val within = inside
@@ -267,6 +267,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         val insides = places(within, s)
         solid.use()
         solid.set("uUnit", model.unit); solid.set("uEye", eye[0], eye[1], eye[2])
+        solid.set("uLight", if (s.look.light) 1f else 0f)
         solid.set("uBattery", x.soc, x.limit ?: 2f, if (x.heat) 1f else 0f)
         val moving = x.charge != 0 || x.drive != 0f || x.heat
         // Where the cells' light goes: to them from the charge port or the braking wheels, away from them otherwise
@@ -303,7 +304,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
 
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
         GLES20.glDepthMask(false)
-        shell.use()
+        if (s.look.light) tinting()
+        shell.use(); shell.set("uLight", if (s.look.light) 1f else 0f)
         shell.set("uUnit", model.unit); shell.set("uEye", eye[0], eye[1], eye[2])
         parts(within, shell, sight, insides) { use, _ ->
             when (use) {
@@ -476,10 +478,14 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
 
     private fun rgb(p: Program, name: String, c: Int) = p.set(name, (c shr 16 and 255) / 255f, (c shr 8 and 255) / 255f, (c and 255) / 255f)
 
-    private fun floorFx(f: Car3dShot.FloorFx, sight: FloatArray) {
+    /** Light on the light: by day what would shine is taken away instead, all but its colour. */
+    private fun tinting() = GLES20.glBlendFuncSeparate(GLES20.GL_ZERO, GLES20.GL_ONE_MINUS_SRC_COLOR, GLES20.GL_ZERO, GLES20.GL_ONE)
+
+    private fun floorFx(f: Car3dShot.FloorFx, sight: FloatArray, light: Boolean) {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDepthMask(false)
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
-        stage.use(); stage.matrix("uSight", sight)
+        if (light) tinting()
+        stage.use(); stage.matrix("uSight", sight); stage.set("uLight", if (light) 1f else 0f)
         stage.set("uAt", 0f, 0f, 0f); stage.set("uAcross", STAGE_HALF, 0f, 0f); stage.set("uUp", 0f, 0f, -STAGE_HALF)
         stage.set("uHalf", STAGE_HALF)
         stage.set("uRoad", f.road, f.roadAlpha)
@@ -684,7 +690,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             precision mediump float;
             #endif
             varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
-            uniform float uMetal; uniform float uCell; uniform vec3 uHue; uniform vec3 uFlow; uniform vec3 uBattery; uniform vec2 uCells;
+            uniform float uLight; uniform float uMetal; uniform float uCell; uniform vec3 uHue; uniform vec3 uFlow; uniform vec3 uBattery; uniform vec2 uCells;
             void main() {
                 vec3 n = normalize(vN); vec3 v = normalize(vV);
                 float nv = dot(n, v);
@@ -711,17 +717,19 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                     c += vec3(0.42, 0.11, 0.01) * uBattery.z * (0.35 + 0.35 * sin(uCells.y * 5.4));
                     c += vec3(0.75, 0.85, 0.90) * (1.0 - smoothstep(0.012, 0.020, abs(k - uBattery.y))) * top;
                 }
-                gl_FragColor = vec4(sqrt(c), 1.0);
+                gl_FragColor = vec4(sqrt(c * (1.0 + 0.9 * uLight)), 1.0);
             }"""
 
         /** The X-ray car's shell: light at its edges, next to nothing where it is looked straight through. */
         private const val SHELL_FRAGMENT = """
             precision mediump float;
             varying vec3 vN; varying vec3 vV;
-            uniform vec3 uHue; uniform vec2 uRim;
+            uniform vec3 uHue; uniform vec2 uRim; uniform float uLight;
             void main() {
                 float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
-                gl_FragColor = vec4(uHue * (uRim.x + uRim.y * f * f * f), 0.0);
+                // By day next to nothing is taken away where it is looked straight through: the battery keeps its colours
+                float k = uRim.x * (1.0 - 0.85 * uLight) + uRim.y * f * f * f;
+                gl_FragColor = vec4(mix(uHue * k, (1.08 - uHue) * k * 1.6, uLight), 0.0);
             }"""
 
         /** Lamps are brighter where they face the driver's eye, so that they keep their shape; what runs in the cable is one colour. */
@@ -777,7 +785,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             precision mediump float;
             #endif
             varying vec2 vP;
-            uniform float uHalf; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform float uBarShare; uniform vec3 uPaint;
+            uniform float uHalf; uniform float uLight; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform float uBarShare; uniform vec3 uPaint;
             float band(float v, float at, float wide) { return 1.0 - smoothstep(wide * 0.4, wide, abs(v - at)); }
             void main() {
                 float x = vP.x * uHalf; float z = -vP.y * uHalf; float ax = abs(x);
@@ -788,7 +796,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                     float dash = step(0.45, fract((z + uRoad.x) / 1.6));
                     float lanes = band(ax, 2.1, 0.05) * dash + 0.35 * band(ax, 3.6, 0.04);
                     float cross_ = band(fract((z + uRoad.x) / 1.6), 0.5, 0.012) * (1.0 - smoothstep(1.2, 3.6, ax));
-                    c += vec3(0.30, 0.42, 0.55) * (lanes + 0.35 * cross_) * uRoad.y;
+                    c += vec3(0.30, 0.42, 0.55) * (lanes + 0.35 * cross_) * uRoad.y * (1.0 - 0.45 * uLight);
                 }
                 float p = uPower.x;
                 if (p > 0.02) {
@@ -801,7 +809,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                     float area = (1.0 - smoothstep(1.3, 2.3, ax)) * (1.0 - smoothstep(1.2, 1.8, abs(z)));
                     c += vec3(0.12, 0.85, 0.48) * area * t * t * min(1.0, -p * 2.0) * 0.8;
                 }
-                if (uLamps.x > 0.0 && z > 2.0) {
+                if (uLamps.x > 0.0 && z > 2.0 && uLight < 0.5) {
                     float wide = 0.55 + (z - 2.0) * 0.45;
                     float beam = band(ax, 0.66, wide) * exp(-(z - 2.0) * 0.55) * smoothstep(2.0, 2.5, z);
                     c += vec3(0.20, 0.20, 0.18) * beam;
@@ -821,6 +829,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                     c += track * mix(vec3(0.10), hue * run, lit) * uBarShare;
                     c += hue * 0.10 * uBarShare * (1.0 - smoothstep(0.6, 1.5, ax)) * (1.0 - smoothstep(1.0, 1.7, abs(z)));
                 }
+                if (uLight > 0.5) { float m = max(max(c.r, c.g), max(c.b, 0.001)); c = m * (1.12 - c / m); }
                 gl_FragColor = vec4(c * fade, 0.0);
             }"""
 

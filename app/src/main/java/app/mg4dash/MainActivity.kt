@@ -73,14 +73,19 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
         Themes.apply(this)
         Fullscreen.apply(this)
         themeSig = Themes.signature(this)
+        app.mg4dash.ui.Better.light = Themes.isLight(this)
         builtGeneration = Profiles.generation(this)
         builtHeating = CarBridge.heatingKey(this)
         val built = BetterLauncherHost(this)
         host = built
         setContentView(built.view)
         GaugePopup.attach(this)
-        // Made again (theme, profile): the widget stays as it was
-        savedInstanceState?.let { built.widget.show(it.getInt(WIDGET), animate = false) }
+        // Made again (day or night, profile): what was open stays so
+        savedInstanceState?.let { was ->
+            built.widget.show(was.getInt(WIDGET), animate = false)
+            BetterPane.values().getOrNull(was.getInt(PANE, -1))?.let { built.open(it, animate = false) }
+            if (was.getBoolean(CLIMATE)) built.climate(true, animate = false)
+        }
         built.start()
         openAsked(intent, savedInstanceState == null)
         // The seats and the wheel are known once the car answers, or changed in the settings
@@ -204,7 +209,7 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        host?.let { out.putInt(WIDGET, it.widget.mode) }
+        host?.let { out.putInt(WIDGET, it.widget.mode); out.putInt(PANE, it.pane?.ordinal ?: -1); out.putBoolean(CLIMATE, it.climateOpen) }
     }
 
     override fun onStop() {
@@ -293,5 +298,5 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
         } catch (e: Exception) { Log.w("Boot", "SAIC launcher not opened: ${e.message}") }
     }
 
-    private companion object { const val WIDGET = "right_widget" }
+    private companion object { const val WIDGET = "right_widget"; const val PANE = "open_pane"; const val CLIMATE = "open_climate" }
 }

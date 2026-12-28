@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,21 @@ class HomeThemeTest {
         assertNotEquals("the look did change", was, Themes.isLight(a))
         home.start().resume()
         assertEquals("style $style", listOf<Activity>(a), asked)
+    }
+    @Test fun theHomeFollowsTheLights() = followsTheLights(0)
+    @Test fun theHomeIsLightOnceTheCarAnswers() = lightOnceTheCarAnswers(0)
+    @Test fun theHomeIsBuiltOnceComingBack() = builtOnceComingBack(0)
+    /** Made again in the other look, with what was open still open. */
+    @Test fun whatWasOpenStaysOpen() {
+        lights(on = false)
+        val c = homeController(0); pass(1_000)
+        assertTrue(Themes.isLight(c.get())); assertTrue(app.mg4dash.ui.Better.light)
+        c.get().host!!.climate(true); pass(1_000)
+        Prefs(c.get()).themeMode = 1; c.recreate(); pass(1_000)
+        assertFalse(app.mg4dash.ui.Better.light); assertTrue(c.get().host!!.climateOpen)
+        c.get().host!!.open(app.mg4dash.ui.BetterPane.ENERGY); pass(1_000)
+        Prefs(c.get()).themeMode = 2; c.recreate(); pass(1_000)
+        assertTrue(app.mg4dash.ui.Better.light); assertEquals(app.mg4dash.ui.BetterPane.ENERGY, c.get().host!!.pane)
     }
     @Test fun theAppsDrawerFollowsTheLights() {
         home(1); asked.clear(); lights(on = true); pass(21_000); asked.clear()

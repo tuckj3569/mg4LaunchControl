@@ -81,10 +81,10 @@ internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> 
             val gap = 3 * d; val w = (width - gap * (SEGMENTS - 1)) / SEGMENTS; val h = 6 * d; val y = (height - h) / 2
             for (i in 0 until SEGMENTS) {
                 val x = i * (w + gap); val fill = ((pct - i * 100f / SEGMENTS) / (100f / SEGMENTS)).coerceIn(0f, 1f)
-                r.set(x, y, x + w, y + h); p.color = 0x33FFFFFF; c.drawRoundRect(r, 2 * d, 2 * d, p)
+                r.set(x, y, x + w, y + h); p.color = Better.OFF; c.drawRoundRect(r, 2 * d, 2 * d, p)
                 if (fill > 0f) { r.right = x + w * fill; p.color = if (pct <= 15) Better.WARM else Better.TEAL; c.drawRoundRect(r, 2 * d, 2 * d, p) }
             }
-            limit?.takeIf { it < 100 }?.let { val x = width * it / 100f; p.color = 0xFFFFFFFF.toInt(); c.drawRect(x - d, 0f, x + d, height.toFloat(), p) }
+            limit?.takeIf { it < 100 }?.let { val x = width * it / 100f; p.color = Better.TEXT; c.drawRect(x - d, 0f, x + d, height.toFloat(), p) }
         }
     }
 

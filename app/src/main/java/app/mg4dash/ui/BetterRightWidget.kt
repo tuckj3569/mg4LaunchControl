@@ -34,8 +34,8 @@ internal class BetterRightWidget(private val a: AppCompatActivity, private val o
     private val previous = key(R.drawable.ic_prev, R.string.cd_prev) { MediaHub.previous() }
     private val next = key(R.drawable.ic_next, R.string.cd_next) { MediaHub.next() }
     internal val play = key(R.drawable.ic_play, R.string.hero_play) { MediaHub.playPause() }.apply {
-        setColorFilter(0xFF10151C.toInt())
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFFFFF.toInt()) }
+        setColorFilter(if (Better.light) Better.WHITE else 0xFF10151C.toInt())
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (Better.light) Better.TEXT else Better.WHITE) }
         val p = k.dp(20); setPadding(p, p, p, p)
     }
 
@@ -97,7 +97,7 @@ internal class BetterRightWidget(private val a: AppCompatActivity, private val o
         val dy = k.dp(40).toFloat()
         Better.fade(media, mode == 0, animate, dy = -dy)
         Better.fade(gaugeCard, mode == 1, animate, dy = dy)
-        dots.forEachIndexed { i, d -> d.background = Better.shape(a, if (i == mode) 0xFFFFFFFF.toInt() else 0x44FFFFFF, 4, 0) }
+        dots.forEachIndexed { i, d -> d.background = Better.shape(a, if (i == mode) Better.TEXT else Better.OFF, 4, 0) }
         gauges.shown(shown && mode == 1)
     }
 
@@ -134,7 +134,7 @@ internal class BetterRightWidget(private val a: AppCompatActivity, private val o
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = shade()
         override fun onDraw(c: Canvas) {
             val x = width / 2f; val y = height / 2f; val r = width / 2f - 10 * d
-            if (picture == null) { fill.color = 0xFF1B232E.toInt() } else fill.color = 0xFFFFFFFF.toInt()
+            if (picture == null) { fill.color = if (Better.light) Better.TILE else 0xFF1B232E.toInt() } else fill.color = 0xFFFFFFFF.toInt()
             c.drawCircle(x, y, r, fill)
             if (picture == null) { val s = (r * .42f).toInt(); icon.setTint(Better.SUB); icon.setBounds((x - s).toInt(), (y - s).toInt(), (x + s).toInt(), (y + s).toInt()); icon.draw(c) }
             for ((w, alpha) in listOf(9f to 0x16, 5f to 0x2A, 1.5f to 0xE0)) {
