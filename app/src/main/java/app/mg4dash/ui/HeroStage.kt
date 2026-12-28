@@ -25,7 +25,11 @@ import app.mg4dash.showroom.PlugState
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: CarLook, private val style: () -> Unit,
     /** The see-through car of the Energy page, and its own picture. */
-    private val xray: View? = null) : FrameLayout(a) {
+    private val xray: View? = null,
+    /** Elevated cabin camera preset for the 3D Climate page. */
+    private val climate: Boolean = false,
+    /** Long-press action on the 3D car (null disables haptic + long-press). */
+    private val onLongPress: (() -> Unit)? = style) : FrameLayout(a) {
     internal val car3d = Car3dView(a, onTop = false, xray = xray != null)
     /** Over the 3D car until it shows: the studio's colour, and the car's picture once that one is late. */
     internal val fallback = FrameLayout(a)
@@ -33,11 +37,26 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     private val still: View get() = xray ?: picture
     /** The finger on the car: over its half of the screen only. */
     internal val touch = View(a)
+    /** 3D-projected floating pins over the car, positioned by [Car3dView.onCamera]. */
+    internal val overlay = FrameLayout(a)
 
+    internal var zoneLeft = 0
+        private set
+    internal var zoneWidth = 0
+        private set
+    internal var topRoom = 0
+        private set
+    internal var bottomRoom = 0
+        private set
     private var side = if (xray != null) HeroSide.KEEPER else HeroSide.DRIVE
-    private var zoneLeft = 0
-    private var zoneWidth = 0
-    private var bottomRoom = 0
+    /** Dynamic rear-chase drift framing for the 3-panel Gauges cockpit. */
+    internal var driftMode = false
+        set(v) {
+            if (field == v) return
+            field = v
+            car3d.driftChase = v
+            aim(true)
+        }
     private var swept = false
     private var waited = false
     private val wait = Runnable { waited = true; choose() }
@@ -51,6 +70,7 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
         fallback.addView(still, LayoutParams(-1, -1))
         addView(fallback, LayoutParams(-1, -1))
         addView(touch, LayoutParams(0, -1))
+        addView(overlay, LayoutParams(-1, -1))
         car3d.onShowing = { choose() }
         car3d.backdrop = Car3dShot.Backdrop(BASE, GLOW)
         touch.setOnTouchListener(object : OnTouchListener {
@@ -66,7 +86,16 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
                     car3d.turn(-dx, -dy)
                     return true
                 }
-                override fun onLongPress(e: MotionEvent) { touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); style() }
+                override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                    if (!car3d.showing) return false
+                    car3d.fling(vx, vy)
+                    return true
+                }
+                override fun onLongPress(e: MotionEvent) {
+                    val act = onLongPress ?: return
+                    touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    act()
+                }
             })
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 return gestures.onTouchEvent(e)
@@ -84,9 +113,9 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     /** The car turned to show this side. */
     internal fun face(to: HeroSide) { side = to; aim(true) }
 
-    /** The car's room: [left] and [width] across, [bottom] left free under it (the bar, over the floor). */
-    internal fun place(left: Int, width: Int, bottom: Int, animate: Boolean) {
-        zoneLeft = left; zoneWidth = width; bottomRoom = bottom
+    /** The car's room: [left] and [width] across, [top] above it (top switcher pill), [bottom] under it (status pill). */
+    internal fun place(left: Int, width: Int, bottom: Int, animate: Boolean, top: Int = 0) {
+        zoneLeft = left; zoneWidth = width; topRoom = top; bottomRoom = bottom
         (touch.layoutParams as LayoutParams).let { if (it.width != width || it.leftMargin != left) { it.width = width; it.leftMargin = left; touch.layoutParams = it } }
         (still.layoutParams as LayoutParams).let { if (it.width != width) { it.width = width; it.leftMargin = 0; still.layoutParams = it } }
         still.animate().cancel()
@@ -95,9 +124,14 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     }
 
     private fun camera(w: Float, h: Float): Car3dCamera {
-        val cx = zoneLeft + zoneWidth / 2f; val room = h - bottomRoom
-        val cy = room * .54f
-        val view = if (xray != null) { if (side == HeroSide.DRIVE) Car3dCamera::xrayFront else Car3dCamera::xrayRear } else if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
+        val cx = zoneLeft + zoneWidth / 2f; val room = (h - topRoom - bottomRoom).coerceAtLeast(100f)
+        val cy = topRoom + room * .54f
+        val view = when {
+            xray != null -> if (side == HeroSide.DRIVE) Car3dCamera::xrayFront else Car3dCamera::xrayRear
+            climate -> if (side == HeroSide.DRIVE) Car3dCamera::heroClimateFront else Car3dCamera::heroClimateRear
+            driftMode -> if (side == HeroSide.KEEPER) Car3dCamera::heroDriftFront else Car3dCamera::heroDriftRear
+            else -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
+        }
         return view(cx, cy, zoneWidth * .94f, room)
     }
 
@@ -136,7 +170,10 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     }
 
     internal fun lit(on: Boolean) { car3d.lightsOn = on; if (xray == null) picture.lights.lightsOn = on }
-    internal fun windows(now: List<Float?>) { car3d.windows(now); picture.car.showWindows(now[0], now[2]) }
+    internal fun windows(now: List<Float?>) { car3d.windows(now); if (xray == null) picture.car.showWindows(now[0], now[2]) }
+    internal fun doors(now: List<Boolean?>) = car3d.doors(now)
+    internal fun steer(angleRad: Float?) = car3d.steer(angleRad)
+    internal fun climate(cabin: Car3dShot.Cabin?) = car3d.climate(cabin)
     internal fun plugged(state: PlugState) { if (state.connected != null) car3d.plug(state); if (xray == null) picture.plug.update(state) }
     internal fun still() { car3d.still(); if (xray == null) picture.still() }
 

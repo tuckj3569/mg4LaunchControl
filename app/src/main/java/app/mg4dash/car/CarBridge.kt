@@ -115,6 +115,26 @@ object CarBridge {
     private const val CHRG_CTRL = 0x2140f412          // 1 = start, 2 = stop charging (tested on 2026-10-18)
     private const val ELEC_CLCK_CTRL = 0x2140f413     // gun: 1 = locked, 2 = free
     private const val VEHICLE_LOCK = 289421312        // 0x11403800: doors; write 1 = lock, 2 = unlock
+    private const val DOOR_POS = 0x16400b00           // AAOS VehiclePropertyIds.DOOR_POS (0 = closed, >0 = open)
+    private val DOOR_AREAS = intArrayOf(0x1, 0x4, 0x10, 0x40) // ROW_1_LEFT, ROW_1_RIGHT, ROW_2_LEFT, ROW_2_RIGHT
+    private const val STEERING_ANGLE = 0x11600209     // AAOS VehiclePropertyIds.PERF_STEERING_ANGLE (steering wheel degrees)
+    private const val STEER_RATIO = 15f               // steering wheel degrees per road wheel degree
+
+    /** Each door open (FL, FR, RL, RR); null entries when this firmware does not report door positions. */
+    fun doorsOpen(): List<Boolean?> = DOOR_AREAS.map { area ->
+        CarProps.readIntArea(DOOR_POS, area)?.let { it > 0 }
+    }
+
+    /** Front road-wheel angle in radians (positive turning left), or null when unreadable. */
+    fun steerAngleRad(): Float? {
+        val raw = CarProps.readFloatArea(STEERING_ANGLE, 0) ?: CarProps.readFloatArea(STEERING_ANGLE, 0x1000000) ?: return null
+        val deg = raw.takeIf { it.isFinite() && kotlin.math.abs(it) <= 720f } ?: return null
+        return Math.toRadians((deg / STEER_RATIO).toDouble()).toFloat()
+    }
+
+    /** True when the car reports the DC fast-charge plug connected (fallback when ChargeLog is off). */
+    fun dcPlugged(): Boolean =
+        (CarProps.getInt(CarProps.PLUG_DC) ?: CarProps.readIntArea(CarProps.PLUG_DC, 0x1000000)) == 2
 
     /** Charge gun locked? null if the car does not say. */
     fun chargeLockLocked(): Boolean? = CarProps.readIntArea(ELEC_CLCK_CTRL, 0x1000000)?.let { if (it == 1) true else if (it == 2 || it == 0) false else null }

@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import app.mg4dash.pages.VehicleActivity
 import app.mg4dash.showroom.Car3dCamera
+import app.mg4dash.showroom.Car3dMatrix
 import app.mg4dash.showroom.Car3dModel
 import app.mg4dash.showroom.Car3dScene
 import app.mg4dash.showroom.Car3dView
@@ -65,7 +66,7 @@ class Car3dTest {
         val m = Car3dModel.get(ctx)
         val names = m.parts.map { it.name }
         assertEquals("names once each", names.size, names.toSet().size)
-        for (n in Car3dScene.WHEELS + Car3dScene.WINDOWS + listOf("suspension", "body", "headlights", "daytime_lights", "tail_lights", "brake_lights", "spoiler_brake_light",
+        for (n in Car3dScene.WHEELS + Car3dScene.DOORS + Car3dScene.WINDOWS + listOf("suspension", "body", "headlights", "daytime_lights", "tail_lights", "brake_lights", "spoiler_brake_light",
             "indicators_left", "indicators_right", "mirror_indicator_left", "mirror_indicator_right"))
             assertTrue(n, n in names)
         val uses = m.parts.flatMap { it.draws }.map { it.use }.toSet()
@@ -144,6 +145,25 @@ class Car3dTest {
         assertTrue("backwards", v.shot(4_100).wheels < at)
     }
 
+    @Test fun `hero floor road scrolls front-to-rear when driving forward and reverses in R`() {
+        val v = view()
+        v.placeHero(Car3dCamera.heroFront(1100f, 320f, 1200f, 620f), animate = false)
+        // STAGE_FRAGMENT uses fract((z + uRoad.x) / 1.6), so increasing road moves ground marks from +z (front) to -z (rear)
+        v.follow(50f, false, CarMotion.Signal.NONE, false, 1_000)
+        v.run(.4f)
+        val r1 = v.shot(1_400).floorFx!!.road
+        v.advance(1 / 30f)
+        val r2 = v.shot(1_450).floorFx!!.road
+        assertTrue("road advances forward (r1=$r1 -> r2=$r2)", r2 > r1 || (r1 > 1.2f && r2 < .4f))
+        v.follow(0f, false, CarMotion.Signal.NONE, false, 2_000); v.run(3f)
+        v.follow(15f, true, CarMotion.Signal.NONE, false, 5_000)
+        v.run(.4f)
+        val b1 = v.shot(5_400).floorFx!!.road
+        v.advance(1 / 30f)
+        val b2 = v.shot(5_450).floorFx!!.road
+        assertTrue("road scrolls backward in R (b1=$b1 -> b2=$b2)", b2 < b1 || (b1 < -.8f && b2 > -.4f))
+    }
+
     @Test fun `it squats pulling away and dives braking, and comes back level`() {
         assertEquals("a steady speed read a little up and down", 0f, Car3dView.tiltOf(.27f), 0f)
         val v = view()
@@ -180,6 +200,42 @@ class Car3dTest {
         v.run(2f); assertTrue(abs(Car3dCamera.turn(was.yaw, v.shot(0).camera.yaw)) > .5f)
         assertTrue(v.straighten()); assertFalse(v.turned)
         v.run(3f); assertTrue(v.shot(0).camera.near(was))
+    }
+
+    @Test fun `flicking coasts with inertia and settles back to idle`() {
+        val v = view()
+        val start = v.shot(0).camera.yaw
+        v.fling(1_200f, 0f)
+        assertTrue(v.turned)
+        assertTrue("coasting", v.advance(1 / 30f))
+        val mid = v.shot(0).camera.yaw
+        assertTrue("moved", abs(Car3dCamera.turn(start, mid)) > .02f)
+        v.run(3f)
+        assertFalse("settled idle", v.advance(1 / 30f))
+        assertTrue("coasted further", abs(Car3dCamera.turn(start, v.shot(0).camera.yaw)) > abs(Car3dCamera.turn(start, mid)))
+    }
+
+    @Test fun `doors swing open and front wheels steer smoothly`() {
+        val v = view()
+        v.doors(listOf(true, false, false, false))
+        assertEquals("snaps on initial read", listOf(1f, 0f, 0f, 0f), v.shot(0).doors.toList())
+        v.doors(listOf(false, true, false, false))
+        assertTrue("animating", v.advance(.1f) && v.shot(0).doors[0] in .1f..0.95f && v.shot(0).doors[1] in .05f..0.9f)
+        v.run(1f); assertEquals(listOf(0f, 1f, 0f, 0f), v.shot(0).doors.toList())
+
+        v.steer(Math.toRadians(60.0).toFloat())
+        v.run(1f)
+        assertEquals("clamped to max steering lock", Math.toRadians(32.0).toFloat(), v.shot(0).steer, .01f)
+        // Positive steering turns the front edge of a wheel (+z) to the left (+x)
+        val m = Car3dMatrix.placeSteerRoll(floatArrayOf(0f, 0f, 0f), Math.toRadians(30.0).toFloat(), 0f)
+        val frontEdge = Car3dMatrix.point(m, floatArrayOf(0f, 0f, .3f))
+        assertTrue("turns left (+x): ${frontEdge[0]}", frontEdge[0] > .1f)
+
+        // Drift chase camera reacts subtly to steering angle
+        val baseCam = Car3dCamera.heroDriftRear(960f, 340f, 880f, 600f)
+        v.placeHero(baseCam, animate = false)
+        v.driftChase = true
+        assertTrue("drift chase swings yaw with steering", abs(Car3dCamera.turn(baseCam.yaw, v.shot(0).camera.yaw)) > .05f)
     }
 
     // ── The setting ──

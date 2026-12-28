@@ -21,7 +21,7 @@ import kotlin.math.pow
  * its course; waves of light travel along it. Orange heats, blue cools; speed and strength follow the fan. Drawn in
  * a 1808 × 644 frame scaled to the view; mirrored for right-hand drive.
  */
-class AirFlow(context: Context) : View(context) {
+class AirFlow(context: Context, private val heroDash: Boolean = false) : View(context) {
     /** Heating, cooling or neutral (#34). */
     var tone = app.mg4dash.climate.AirTone.COOL
     var rhd = false
@@ -41,6 +41,12 @@ class AirFlow(context: Context) : View(context) {
 
     private val lines = mapOf("face" to ArrayList<Line>(), "screen" to ArrayList(), "feet" to ArrayList())
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val clearFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+    private val clearRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 70f * K
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+    }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f; strokeCap = Paint.Cap.ROUND; xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val start = android.os.SystemClock.uptimeMillis()
     // Reused each frame (26/11: the page was slow; fewer allocations per frame)
@@ -69,23 +75,59 @@ class AirFlow(context: Context) : View(context) {
     }
 
     init {
-        // Face: the four outlets of the slim vent band, each fanning out towards the occupant it serves
-        listOf(floatArrayOf(452f, 612f, 560f, 900f, 170f), floatArrayOf(1135f, 620f, 905f, 905f, 170f), floatArrayOf(1300f, 620f, 1530f, 905f, 170f), floatArrayOf(1930f, 630f, 1790f, 900f, 170f)).forEach { (x, y, tx, ty, sp) ->
-            for (i in 0 until 5) {
-                val ex = tx + (i - 2) * sp / 2; val ey = ty - abs(i - 2) * 10
-                add("face", floatArrayOf(x + (i - 2) * 8, y, x + (i - 2) * 14 + (ex - x) * .10f, y + 60, ex - (ex - x) * .25f, ey - 150, ex, ey), 3f, 46f, .85f + .07f * i)
+        if (heroDash) {
+            // Hero 1920×720 MG4 dash (2400×900 virtual coords): horizontal vent strip sits at y ≈ 445
+            listOf(
+                floatArrayOf(210f, 445f, 160f, 760f, 130f),   // driver outer vent (flows behind steering wheel rim)
+                floatArrayOf(1020f, 445f, 940f, 770f, 160f),  // center-left vent
+                floatArrayOf(1380f, 445f, 1480f, 770f, 160f), // center-right vent
+                floatArrayOf(2080f, 445f, 2000f, 760f, 160f), // passenger outer vent
+            ).forEach { (x, y, tx, ty, sp) ->
+                for (i in 0 until 5) {
+                    val ex = tx + (i - 2) * sp / 2; val ey = ty - abs(i - 2) * 10
+                    add("face", floatArrayOf(x + (i - 2) * 10, y, x + (i - 2) * 16 + (ex - x) * .12f, y + 55, ex - (ex - x) * .25f, ey - 140, ex, ey), 3f, 40f, .85f + .07f * i)
+                }
             }
-        }
-        // Windscreen: along the top of the dashboard, rising on the glass and opening out
-        for (i in 0 until 12) {
-            val x = 690f + i * 100; val dx = (x - 1240) * .34f; val y = 392 + abs(x - 1240) * .012f
-            add("screen", floatArrayOf(x, y, x + dx * .12f, y - 90, x + dx * .65f, y - 190, x + dx, y - 300 - ((i * 7) % 3) * 18), 5f, 58f, .8f + .05f * (i % 4))
-        }
-        // Feet: under the dashboard, down into both footwells
-        listOf(640f to 726f, 1500f to 706f).forEach { (x0, y0) ->
-            for (i in 0 until 5) {
-                val x = x0 + i * 86; val dx = (i - 2) * 34f
-                add("feet", floatArrayOf(x, y0, x + dx * .2f, y0 + 50, x + dx * .8f, y0 + 120, x + dx, y0 + 196), 5f, 50f, .8f + .06f * i)
+            // Windscreen: tucked right into the base glass crease (y ≈ 186..198, strictly above the tablet & dash),
+            // 22 fine silky filaments fanning softly upward along the windscreen perspective
+            for (i in 0 until 22) {
+                val u = i / 21f
+                val x = 520f + u * 1380f
+                val dx = (x - 1210f) * .32f
+                val y = 186f + abs(x - 1210f) * .014f
+                val rise = 115f + ((i * 7) % 3) * 14f
+                add(
+                    "screen",
+                    floatArrayOf(x, y, x + dx * .18f, y - rise * .35f, x + dx * .65f, y - rise * .75f, x + dx, y - rise),
+                    2.4f, 22f, .78f + .05f * (i % 4),
+                )
+            }
+            // Feet: lowered right down into both footwells (y ≈ 765)
+            listOf(520f to 765f, 1540f to 765f).forEach { (x0, y0) ->
+                for (i in 0 until 5) {
+                    val x = x0 + i * 86; val dx = (i - 2) * 32f
+                    add("feet", floatArrayOf(x, y0, x + dx * .2f, y0 + 35, x + dx * .8f, y0 + 85, x + dx, y0 + 135), 4.5f, 40f, .8f + .06f * i)
+                }
+            }
+        } else {
+            // Face: the four outlets of the slim vent band, each fanning out towards the occupant it serves
+            listOf(floatArrayOf(452f, 612f, 560f, 900f, 170f), floatArrayOf(1135f, 620f, 905f, 905f, 170f), floatArrayOf(1300f, 620f, 1530f, 905f, 170f), floatArrayOf(1930f, 630f, 1790f, 900f, 170f)).forEach { (x, y, tx, ty, sp) ->
+                for (i in 0 until 5) {
+                    val ex = tx + (i - 2) * sp / 2; val ey = ty - abs(i - 2) * 10
+                    add("face", floatArrayOf(x + (i - 2) * 8, y, x + (i - 2) * 14 + (ex - x) * .10f, y + 60, ex - (ex - x) * .25f, ey - 150, ex, ey), 3f, 46f, .85f + .07f * i)
+                }
+            }
+            // Windscreen: along the top of the dashboard, rising on the glass and opening out
+            for (i in 0 until 12) {
+                val x = 690f + i * 100; val dx = (x - 1240) * .34f; val y = 392 + abs(x - 1240) * .012f
+                add("screen", floatArrayOf(x, y, x + dx * .12f, y - 90, x + dx * .65f, y - 190, x + dx, y - 300 - ((i * 7) % 3) * 18), 5f, 58f, .8f + .05f * (i % 4))
+            }
+            // Feet: under the dashboard, down into both footwells
+            listOf(640f to 726f, 1500f to 706f).forEach { (x0, y0) ->
+                for (i in 0 until 5) {
+                    val x = x0 + i * 86; val dx = (i - 2) * 34f
+                    add("feet", floatArrayOf(x, y0, x + dx * .2f, y0 + 50, x + dx * .8f, y0 + 120, x + dx, y0 + 196), 5f, 50f, .8f + .06f * i)
+                }
             }
         }
     }
@@ -160,7 +202,8 @@ class AirFlow(context: Context) : View(context) {
             if (!on) continue
             val boost = if (k == "screen") (if (defrost) 1.5f else 1.15f) else 1f
             val a0 = (.3f + .7f * power) * boost
-            for (gl in GLOW.getValue(k)) {
+            val glowMap = if (heroDash) HERO_GLOW else GLOW
+            for (gl in glowMap.getValue(k)) {
                 val cx = gl[0] * K; val cy = gl[1] * K + OY; val rr = gl[2] * K * (1 + .25f * power)
                 fill.shader = RadialGradient(cx, cy, rr, argb(min(1f, .42f * a0), r, g, b), argb(0f, r, g, b), Shader.TileMode.CLAMP)
                 canvas.drawRect(cx - rr, cy - rr, cx + rr, cy + rr, fill)
@@ -180,6 +223,17 @@ class AirFlow(context: Context) : View(context) {
                 canvas.drawPath(l.core, stroke)
             }
         }
+        if (heroDash) {
+            // Punch out the MG4 squircle steering wheel (rim, spokes, hub) and floating center tablet
+            // so airflow & vent glow always pass cleanly behind them
+            val wx = 566f * K; val wy = 452f * K + OY
+            val rx = 282f * K; val ry = 250f * K
+            canvas.drawRoundRect(wx - rx, wy - ry, wx + rx, wy + ry, 198f * K, 198f * K, clearRim)
+            canvas.drawRoundRect(wx - 120f * K, wy - 76f * K, wx + 120f * K, wy + 102f * K, 52f * K, 52f * K, clearFill)
+            canvas.drawRoundRect(wx - 260f * K, wy - 38f * K, wx + 260f * K, wy + 38f * K, 26f * K, 26f * K, clearFill)
+            // Center infotainment screen
+            canvas.drawRoundRect(988f * K, 214f * K + OY, 1422f * K, 405f * K + OY, 18f * K, 18f * K, clearFill)
+        }
         canvas.restore()
         // Timing in the log every 30 s (to follow the page's cost on the car)
         drawNs += System.nanoTime() - n0; frames++
@@ -191,6 +245,24 @@ class AirFlow(context: Context) : View(context) {
     private fun argb(a: Float, r: Int, g: Int, b: Int) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or (r shl 16) or (g shl 8) or b
 
     companion object {
+        private val HERO_GLOW = mapOf(
+            "face" to listOf(
+                floatArrayOf(210f, 445f, 95f),
+                floatArrayOf(1020f, 445f, 110f),
+                floatArrayOf(1380f, 445f, 110f),
+                floatArrayOf(2080f, 445f, 110f),
+            ),
+            "screen" to listOf(
+                floatArrayOf(760f, 184f, 70f),
+                floatArrayOf(1060f, 180f, 74f),
+                floatArrayOf(1360f, 180f, 74f),
+                floatArrayOf(1660f, 184f, 70f),
+            ),
+            "feet" to listOf(
+                floatArrayOf(690f, 780f, 92f),
+                floatArrayOf(1710f, 780f, 92f),
+            ),
+        )
         /** The streams' colour for [tone]: orange, blue, or neutral (#34: a bluish white, grey in the day). Also the tags'. */
         fun colour(tone: app.mg4dash.climate.AirTone, day: Boolean): Int = when (tone) {
             app.mg4dash.climate.AirTone.NEUTRAL -> if (day) android.graphics.Color.rgb(118, 130, 146) else android.graphics.Color.rgb(214, 228, 244)

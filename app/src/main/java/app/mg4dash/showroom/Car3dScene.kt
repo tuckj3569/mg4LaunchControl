@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 internal class Car3dShot(
     /** The view's size, in its own pixels (the surface may have fewer). */
     val w: Float, val h: Float, val camera: Car3dCamera,
-    /** The wheels' angle, forwards, and the body's, nose down: radians. */
+    /** The wheels' angle, forwards, the body's nose-down tilt, and front wheels' steering angle: radians. */
     val wheels: Float = 0f, val tilt: Float = 0f,
     /** Each window, front left, front right, rear left, rear right: 0 closed to 1 open. */
     val windows: FloatArray = FloatArray(4),
@@ -26,6 +26,10 @@ internal class Car3dShot(
     val backdrop: Backdrop? = null, val floorFx: FloorFx? = null, val cabin: Cabin? = null, val coat: Float = 0f,
     /** The Energy page's car: a shell of light round its battery, motor and cables. */
     val xray: Xray? = null,
+    /** Each door, front left, front right, rear left, rear right: 0 closed to 1 open. */
+    val doors: FloatArray = FloatArray(4),
+    /** Front wheel steering angle: radians, positive turning left. */
+    val steer: Float = 0f,
 ) {
     /**
      * The battery's charge [soc] and the [limit] it stops at (0 to 1, null none), its [heat]ing; what runs in the cables: [charge] 1 from the
@@ -47,8 +51,21 @@ internal class Car3dShot(
         val soc: Float = 0f, val mode: Int = 0, val paint: FloatArray? = null,
     )
 
-    /** The climate running: [warm] or cool. */
-    class Cabin(val warm: Boolean)
+    /** The climate running: [warm] or cool, optional airflow, defrost and seat/wheel heat glows. */
+    class Cabin(
+        val warm: Boolean,
+        val power: Float = .65f,
+        val phase: Float = 0f,
+        val face: Boolean = false,
+        val feet: Boolean = false,
+        val screen: Boolean = false,
+        val defrostFront: Boolean = false,
+        val defrostRear: Boolean = false,
+        val seatL: Int = 0,
+        val seatR: Int = 0,
+        val wheelHeat: Boolean = false,
+        val rhd: Boolean = false,
+    )
 
     /** [paint] and [roof] in linear light; [metal] and [gloss] 0 to 1; [light] the theme; [floor] the texture under the car. */
     class Look(val paint: FloatArray = floatArrayOf(.1f, .3f, .6f), val roof: FloatArray = floatArrayOf(.004f, .004f, .005f),
@@ -63,15 +80,39 @@ internal class Car3dShot(
  * picture to the next but the car itself in the graphics memory. Everything here on the thread that has the GL context.
  */
 internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = null) {
-    /** A model in the graphics memory. */
+    /** A model in the graphics memory, with each part's motion role pre-indexed once. */
     private class Mesh(val model: Car3dModel) {
         val buffers = IntArray(2).also { GLES20.glGenBuffers(2, it, 0) }
+        val roles: Array<Role> = Array(model.parts.size) { i ->
+            val n = model.parts[i].name
+            when {
+                n == "suspension" -> Role.Suspension
+                n == "front_left" || n == "front_right" -> Role.FrontWheel
+                n == "front_left_caliper" || n == "front_right_caliper" -> Role.FrontCaliper
+                n == "rear_left" || n == "rear_right" -> Role.RearWheel
+                n in GEARS -> Role.Gear(GEARS.getValue(n))
+                n in DOORS -> Role.Door(DOORS.indexOf(n))
+                n in WINDOWS -> Role.Window(WINDOWS.indexOf(n))
+                else -> Role.Static
+            }
+        }
         init {
             for ((i, target) in listOf(GLES20.GL_ARRAY_BUFFER, GLES20.GL_ELEMENT_ARRAY_BUFFER).withIndex()) {
                 val data = if (i == 0) model.vertices else model.indices
                 GLES20.glBindBuffer(target, buffers[i]); GLES20.glBufferData(target, data.capacity(), data.position(0), GLES20.GL_STATIC_DRAW)
             }
         }
+    }
+
+    private sealed class Role {
+        data object Static : Role()
+        data object Suspension : Role()
+        data object FrontWheel : Role()
+        data object FrontCaliper : Role()
+        data object RearWheel : Role()
+        class Gear(val ratio: Float) : Role()
+        class Door(val index: Int) : Role()
+        class Window(val index: Int) : Role()
     }
 
     private class Program(vertex: String, fragment: String) {
@@ -117,7 +158,6 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     private val cableCount: Int
     private val floor = IntArray(1)
     private var floorShown: Bitmap? = null
-    private val names = model.parts.withIndex().associate { it.value.name to it.index }
 
     init {
         fun fill(target: Int, buffer: Int, data: ByteBuffer) {
@@ -144,7 +184,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         floor(s, sight, w, h)
         s.floorFx?.let { floorFx(it, sight) }
 
-        val places = places(model, s)
+        val places = places(car, s)
         val x = s.xray; val within = inside
         if (x != null && within != null) { xray(x, s, within, sight, eye, places); return }
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
@@ -203,7 +243,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     private fun xray(x: Car3dShot.Xray, s: Car3dShot, within: Mesh, sight: FloatArray, eye: FloatArray, places: List<FloatArray>) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
-        val insides = places(within.model, s)
+        val insides = places(within, s)
         solid.use()
         solid.set("uUnit", model.unit); solid.set("uEye", eye[0], eye[1], eye[2])
         solid.set("uBattery", x.soc, x.limit ?: 2f, if (x.heat) 1f else 0f)
@@ -275,15 +315,20 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     private fun tint(c: FloatArray, metal: Float, gloss: Float) { body.set("uTint", c[0], c[1], c[2], 1f); body.set("uFinish", metal, gloss) }
 
     /** Each part's place in the world, turned as [s] says. */
-    private fun places(model: Car3dModel, s: Car3dShot): List<FloatArray> {
-        val done = ArrayList<FloatArray>(model.parts.size)
-        for (p in model.parts) {
-            val here = when {
-                p.name == "suspension" -> Car3dMatrix.place(p.at, 0, s.tilt)
-                p.name in WHEELS -> Car3dMatrix.place(p.at, 0, s.wheels)
-                p.name in GEARS -> Car3dMatrix.place(p.at, 0, s.wheels * GEARS.getValue(p.name))
-                p.name in WINDOWS -> { val i = WINDOWS.indexOf(p.name); Car3dMatrix.place(p.at, 2, OPEN[i] * s.windows[i].coerceIn(0f, 1f)) }
-                else -> Car3dMatrix.place(p.at)
+    private fun places(mesh: Mesh, s: Car3dShot): List<FloatArray> {
+        val parts = mesh.model.parts
+        val done = ArrayList<FloatArray>(parts.size)
+        for (i in parts.indices) {
+            val p = parts[i]
+            val here = when (val r = mesh.roles[i]) {
+                Role.Suspension -> Car3dMatrix.place(p.at, 0, s.tilt)
+                Role.FrontWheel -> Car3dMatrix.placeSteerRoll(p.at, s.steer, s.wheels)
+                Role.FrontCaliper -> Car3dMatrix.place(p.at, 1, s.steer)
+                Role.RearWheel -> Car3dMatrix.place(p.at, 0, s.wheels)
+                is Role.Gear -> Car3dMatrix.place(p.at, 0, s.wheels * r.ratio)
+                is Role.Door -> Car3dMatrix.place(p.at, 1, DOOR_OPEN[r.index] * s.doors[r.index].coerceIn(0f, 1f))
+                is Role.Window -> Car3dMatrix.place(p.at, 2, OPEN[r.index] * s.windows[r.index].coerceIn(0f, 1f))
+                Role.Static -> Car3dMatrix.place(p.at)
             }
             done += if (p.parent < 0) here else Car3dMatrix.times(done[p.parent], here)
         }
@@ -429,10 +474,34 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
         halo.use(); halo.matrix("uSight", sight)
         val d = s.camera.looks(); val across = floatArrayOf(sin(s.camera.yaw), 0f, cos(s.camera.yaw)); val up = Car3dCamera.cross(across, d)
-        halo.set("uAt", 0f, 1.12f, .05f)
-        halo.set("uAcross", across[0] * .95f, across[1] * .95f, across[2] * .95f); halo.set("uUp", up[0] * .42f, up[1] * .42f, up[2] * .42f)
-        if (c.warm) halo.set("uGlow", .16f, .08f, .02f) else halo.set("uGlow", .02f, .09f, .14f)
-        square()
+        fun glowAt(x: Float, y: Float, z: Float, wide: Float, tall: Float, r: Float, g: Float, b: Float) {
+            halo.set("uAt", x, y, z)
+            halo.set("uAcross", across[0] * wide, across[1] * wide, across[2] * wide)
+            halo.set("uUp", up[0] * tall, up[1] * tall, up[2] * tall)
+            halo.set("uGlow", r, g, b)
+            square()
+        }
+        val p = c.power.coerceIn(0f, 1f)
+        val breath = 0.85f + 0.15f * sin(c.phase * 2f * PI.toFloat())
+        val baseR = if (c.warm) .18f else .02f
+        val baseG = if (c.warm) .085f else .11f
+        val baseB = if (c.warm) .02f else .17f
+        if (p > 0f) {
+            val k = (.45f + .55f * p) * breath
+            glowAt(0f, 1.12f, .05f, .95f, .42f, baseR * k, baseG * k, baseB * k)
+            if (c.face || c.feet) {
+                val flowZ = .55f - .75f * ((c.phase * 1.4f) % 1f)
+                val flowY = if (c.feet && !c.face) .74f else 1.02f
+                val fk = p * .95f
+                glowAt(0f, flowY, flowZ, .62f, .28f, baseR * fk, baseG * fk, baseB * fk)
+            }
+            if (c.screen && !c.defrostFront) glowAt(0f, 1.18f, .82f, .72f, .28f, baseR * p * 1.1f, baseG * p * 1.1f, baseB * p * 1.1f)
+        }
+        if (c.defrostFront) glowAt(0f, 1.19f, .85f, .78f, .30f, .28f * breath, .12f * breath, .02f)
+        if (c.defrostRear) glowAt(0f, 1.24f, -1.28f, .72f, .26f, .26f * breath, .10f * breath, .02f)
+        if (c.seatL > 0) { val k = c.seatL.coerceIn(1, 3) / 3f; glowAt(.38f, .80f, .02f, .34f, .28f, .30f * k, .11f * k, .02f) }
+        if (c.seatR > 0) { val k = c.seatR.coerceIn(1, 3) / 3f; glowAt(-.38f, .80f, .02f, .34f, .28f, .30f * k, .11f * k, .02f) }
+        if (c.wheelHeat) glowAt(if (c.rhd) -.36f else .36f, .98f, .50f, .26f, .24f, .28f * breath, .11f * breath, .02f)
     }
 
     private fun cable(c: Car3dShot.Cable, sight: FloatArray) {
@@ -456,7 +525,10 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     internal companion object {
         private val ATTRIBUTES = listOf("aPos", "aNrm", "aCol")
         val WHEELS = listOf("front_left", "front_right", "rear_left", "rear_right")
+        val DOORS = WHEELS.map { "door_$it" }
         val WINDOWS = WHEELS.map { "window_$it" }
+        /** How far each door swings open about its front hinge (y axis): left negative (+x), right positive (-x). */
+        private val DOOR_OPEN = floatArrayOf(-58f, 58f, -55f, 55f).map { Math.toRadians(it.toDouble()).toFloat() }.toFloatArray()
         /** How far each window turns to be right down: about an axis on the car's other side, so that it follows its own curve. */
         private val OPEN = floatArrayOf(-14f, 14f, -13f, 13f).map { Math.toRadians(it.toDouble()).toFloat() }.toFloatArray()
 

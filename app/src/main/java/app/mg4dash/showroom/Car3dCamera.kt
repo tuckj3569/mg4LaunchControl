@@ -110,10 +110,22 @@ internal data class Car3dCamera(
         fun heroRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_REAR_YAW, -10.5f, cx, cy, room, h)
 
         /** The X-ray car from its left, a little behind and well above: the battery and the motor in full view. */
-        fun xrayRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_XRAY_REAR_YAW, -21f, cx, cy, room, h, 1.22f)
+        fun xrayRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_XRAY_REAR_YAW, -21f, cx, cy, room, h, 1.06f)
 
         /** Its other side: from the front left. */
-        fun xrayFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_XRAY_FRONT_YAW, -19f, cx, cy, room, h, 1.22f)
+        fun xrayFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_XRAY_FRONT_YAW, -19f, cx, cy, room, h, 1.06f)
+
+        /** The Climate page's car: higher over the windscreen and cabin, showing seats, wheel and defrost zones. */
+        fun heroClimateFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_CLIMATE_FRONT_YAW, -25f, cx, cy, room, h, 1.04f)
+
+        /** Rear high three-quarter view for Climate: rear glass defrost and cabin. */
+        fun heroClimateRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_CLIMATE_REAR_YAW, -24f, cx, cy, room, h, 1.04f)
+
+        /** Gauges 3-panel cockpit: low aggressive rear-chase 3/4 drift angle framed between left and right panels. */
+        fun heroDriftRear(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_DRIFT_REAR_YAW, -10.5f, cx, cy, room, h, .98f)
+
+        /** Gauges 3-panel cockpit flipped to an aggressive low front 3/4 drift angle. */
+        fun heroDriftFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_DRIFT_FRONT_YAW, -9.0f, cx, cy, room, h, .98f)
 
         /** [tight]: how much of the height it may take, above what is counted for it. */
         private fun hero(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float, tight: Float = .92f): Car3dCamera {
@@ -128,6 +140,10 @@ internal data class Car3dCamera(
         const val HERO_REAR_YAW = 214f
         const val HERO_XRAY_REAR_YAW = 203f
         const val HERO_XRAY_FRONT_YAW = 142f
+        const val HERO_CLIMATE_FRONT_YAW = 138f
+        const val HERO_CLIMATE_REAR_YAW = 222f
+        const val HERO_DRIFT_REAR_YAW = 228f
+        const val HERO_DRIFT_FRONT_YAW = 130f
         private const val HERO_DISTANCE = 8.4f
 
         /** The car, and the room left round it, metres. */
@@ -175,6 +191,12 @@ internal object Car3dMatrix {
         m[12] = at[0]; m[13] = at[1]; m[14] = at[2]
         return m
     }
+
+    /** Moved to [at], turned about y by [steer] radians, then rolled about its own x axle by [roll] radians. */
+    fun placeSteerRoll(at: FloatArray, steer: Float, roll: Float): FloatArray =
+        if (steer == 0f) place(at, 0, roll) else times(place(at, 1, steer), place(ORIGIN, 0, roll))
+
+    private val ORIGIN = floatArrayOf(0f, 0f, 0f)
 
     fun point(m: FloatArray, p: FloatArray) = FloatArray(3) { r -> m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] }
 }

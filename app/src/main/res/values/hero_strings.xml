@@ -53,4 +53,40 @@
     <string name="hero_battery" translatable="false">Battery</string>
     <string name="hero_range_left" translatable="false">Range</string>
     <string name="hero_health" translatable="false">Health</string>
+    <string name="hero_comfort" translatable="false">Comfort</string>
+    <string name="hero_air" translatable="false">Air &amp; defrost</string>
+    <string name="hero_options" translatable="false">Options</string>
+    <string name="hero_side" translatable="false">Driving side</string>
+    <string name="hero_doors_open" translatable="false">Door open</string>
+    <string name="hero_pin_heating" translatable="false">Heating</string>
+    <string name="hero_pin_defrost_f" translatable="false">Front defrost</string>
+    <string name="hero_pin_defrost_r" translatable="false">Rear defrost</string>
+    <string name="hero_pin_seat_l" translatable="false">L seat %1$d</string>
+    <string name="hero_pin_seat_r" translatable="false">R seat %1$d</string>
+    <string name="hero_tab_vehicle" translatable="false">Vehicle</string>
+    <string name="hero_tab_drive" translatable="false">Drive</string>
+    <string name="hero_tab_aids" translatable="false">Aids</string>
+    <string name="hero_tab_media" translatable="false">Media</string>
+    <string name="hero_tab_tyres" translatable="false">Tyres</string>
+    <string name="hero_tab_charge" translatable="false">Charge</string>
+    <string name="hero_tab_sched" translatable="false">Sched</string>
+    <string name="hero_tab_v2l" translatable="false">V2L</string>
+    <string name="hero_tab_usage" translatable="false">Usage</string>
+    <string name="hero_tab_log" translatable="false">Log</string>
+    <string name="hero_tab_battery" translatable="false">Battery</string>
+    <string name="hero_tab_climate" translatable="false">Climate</string>
+    <string name="hero_tab_air" translatable="false">Air</string>
+    <string name="hero_tab_keep" translatable="false">Keep</string>
+    <string name="hero_tab_options" translatable="false">Options</string>
+    <string name="hero_top_vehicle" translatable="false">Vehicle</string>
+    <string name="hero_top_gauges" translatable="false">Gauges</string>
+    <string name="hero_top_climate" translatable="false">Climate</string>
+    <string name="hero_top_energy" translatable="false">Energy</string>
+    <string name="hero_dash_screen" translatable="false">Screen</string>
+    <string name="hero_dash_face" translatable="false">Face</string>
+    <string name="hero_dash_feet" translatable="false">Feet</string>
+    <string name="hero_dash_rear" translatable="false">Rear</string>
+    <string name="hero_chrono" translatable="false">Chrono</string>
+    <string name="hero_tab_chrono" translatable="false">Chrono</string>
+    <string name="hero_tyres_only" translatable="false">Tyres</string>
 </resources>

@@ -64,7 +64,12 @@ class ClimateActivity : PageActivity() {
 
     /** Laid out to the screen's size: not enlarged in Grand affichage (28/11). */
     override val enlargedWhenBig: Boolean get() = false
-    override fun simpleLayout(prefs: app.mg4dash.system.Prefs) = prefs.simpleLayout(prefs.climateLayout)
+    /** With the 3D car (Settings › Car) the page has its own 3D cabin layout, always dark, like Vehicle and Energy. */
+    override fun simpleLayout(prefs: app.mg4dash.system.Prefs) = !prefs.car3d && prefs.simpleLayout(prefs.climateLayout)
+    override val alwaysDark: Boolean get() = app.mg4dash.system.Prefs(this).car3d
+    private val hero3d by lazy { app.mg4dash.system.Prefs(this).car3d }
+    internal var hero: HeroClimate? = null
+        private set
     override val pageTitle get() = getString(R.string.title_climate)
     override val page = app.mg4dash.ui.Dock.Page.CLIMATE
 
@@ -92,13 +97,18 @@ class ClimateActivity : PageActivity() {
     private var simpleView: SimpleClimate? = null
 
     override fun buildBody() {
+        // Read only while this page is in sight
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { CabinTemp.follow(this@ClimateActivity, ::showInside) } }
+        if (hero3d) {
+            header.visibility = View.GONE
+            hero = HeroClimate(this, look, ::toggleFlow, ::chooseSide) { render(CarBridge.state.value) }.also { it.mount(body) }
+            return
+        }
         // Header: the temperature inside if a source was chosen for it (#251), the outside one, on/off
         inside = kit.text("", 36f, R.color.text_sub).apply { visibility = View.GONE }
         header.addView(inside, kit.lp(-2, -2, r = 40))
         outside = kit.text("", 36f, R.color.text_sub)   // twice as large (28/11)
         header.addView(outside, kit.lp(-2, -2, r = 20))
-        // Read only while this page is in sight
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { CabinTemp.follow(this@ClimateActivity, ::showInside) } }
         power = kit.roundButton(R.drawable.ic_power, 76) { CarBridge.togglePower() }
             .apply { setOnLongClickListener { if (app.mg4dash.system.Prefs(context).climateHoldEnabled) { app.mg4dash.climate.ClimateHoldPanel.show(context as android.app.Activity); true } else false } }
         // Soft: lit by its full background, as the modes
@@ -539,6 +549,8 @@ class ClimateActivity : PageActivity() {
         }
     }
 
+    internal fun paintedDash(side: Boolean, colour: Int): android.graphics.Bitmap = paintedCabin(side, colour, high = false)
+
     /**
      * The cabin picture with the car's body colour on its painted parts (door pillars, dashboard trims; 26/11): white
      * patches whose alpha is the amount of paint, added tinted with the colour (picture + colour × alpha), as
@@ -595,7 +607,10 @@ class ClimateActivity : PageActivity() {
         lateinit var d: android.app.AlertDialog
         val row = kit.row()
         listOf(false to R.string.cl_lhd, true to R.string.cl_rhd).forEachIndexed { i, (r, label) ->
-            row.addView(kit.toggleTile(getString(label)) { look.rhd = r; rhd = r; d.dismiss(); placeCabin() }.apply { isSelected = r == rhd }, kit.lp(0, kit.dp(60), 1f, l = if (i > 0) 10 else 0))
+            row.addView(kit.toggleTile(getString(label)) {
+                look.rhd = r; rhd = r; d.dismiss()
+                hero?.setRhd(r) ?: placeCabin()
+            }.apply { isSelected = r == rhd }, kit.lp(0, kit.dp(60), 1f, l = if (i > 0) 10 else 0))
         }
         d = app.mg4dash.ui.Windows.show(this, getString(R.string.cl_side_title), row, widthDp = 560)
     }
@@ -610,6 +625,7 @@ class ClimateActivity : PageActivity() {
 
     /** The temperature inside as written, null with no source chosen for it: nothing is then shown (#251). */
     private fun showInside(text: String?) {
+        hero?.let { it.showInside(text); return }
         val v = simpleView?.inside ?: inside
         v.visibility = if (text != null) View.VISIBLE else View.GONE
         v.put(text?.let { getString(if (simple) R.string.cl_in else R.string.cl_inside, it) })
@@ -622,6 +638,7 @@ class ClimateActivity : PageActivity() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (known) lastKnownAt = now
         else if (lastKnownAt != 0L && now - lastKnownAt < 10_000) { app.mg4dash.system.Log.i("Clim", "empty climate reading ignored"); return }
+        hero?.let { it.render(s, known); return }
         val on = s.hvacOn == true
         controls.forEach { it.isEnabled = known }
         power.isSelected = on
@@ -743,6 +760,7 @@ class ClimateActivity : PageActivity() {
     /** Back from "Colours and style": the cabin takes the new body colour. */
     override fun onResume() {
         super.onResume()
+        hero?.onResume()
         if (::cabImage.isInitialized && cabin.width > 0) loadCabin()
     }
 

@@ -28,6 +28,11 @@ object MinText {
     /** [sp], or the page's floor when larger. */
     fun at(c: android.content.Context?, sp: Float): Float = floorOf(c)?.let { maxOf(it, sp) } ?: sp
 
+    private val exempt = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
+
+    /** Opts compact chrome (e.g. Hero icon-tab strip and top switcher pill) out of the 20 sp content floor. */
+    fun exempt(v: View) { exempt.add(v) }
+
     /** [root]'s texts kept at [sp] or more, now and at every layout. */
     fun keep(root: View, sp: Float = PAGE_SP) {
         apply(root, sp)
@@ -36,6 +41,7 @@ object MinText {
 
     /** One pass: every text of [v] at [sp] or more. */
     fun apply(v: View, sp: Float) {
+        if (v in exempt) return
         if (v is TextView) raise(v, sp)
         if (v is ViewGroup) for (i in 0 until v.childCount) apply(v.getChildAt(i), sp)
     }

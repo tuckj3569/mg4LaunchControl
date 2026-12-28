@@ -74,6 +74,11 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     private val windowsTo = FloatArray(4)
     private val windows = FloatArray(4)
     private var windowsKnown = false
+    private val doorsTo = FloatArray(4)
+    private val doors = FloatArray(4)
+    private var doorsKnown = false
+    private var steerTo = 0f
+    private var steer = 0f
     private var plug: PlugState? = null
     private var flow = 0f
 
@@ -132,6 +137,20 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         if (!was.contentEquals(windowsTo)) wake()
     }
 
+    /** The four doors, front left, front right, rear left, rear right: true open, false/null closed. */
+    fun doors(now: List<Boolean?>) {
+        val was = doorsTo.clone()
+        for (i in 0..3) doorsTo[i] = if (now.getOrNull(i) == true) 1f else 0f
+        if (!doorsKnown) { doorsKnown = true; doorsTo.copyInto(doors) }
+        if (!was.contentEquals(doorsTo)) wake()
+    }
+
+    /** Front wheel steering angle (radians, positive left; null straight). */
+    fun steer(angleRad: Float?) {
+        val to = angleRad?.takeIf { it.isFinite() }?.coerceIn(-MAX_STEER, MAX_STEER) ?: 0f
+        if (abs(to - steerTo) > 1e-3f) { steerTo = to; wake() }
+    }
+
     fun plug(state: PlugState) { if (state != plug) { plug = state; wake() } }
 
     // ── The X-ray car ──
@@ -165,17 +184,32 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     private var phase = 0f
     private var soc = 0f
     private var cabin: Car3dShot.Cabin? = null
+    private var cabinPhase = 0f
     private var hazardSince = 0L
     private var hazardUntil = 0L
+    /** Coasting angular velocity after a flick (radians a second). */
+    private var yawVel = 0f
+    private var pitchVel = 0f
 
+    /** Subtle chase-cam yaw/zoom response to steering and throttle while on the Gauges 3-panel view. */
+    var driftChase = false
+        set(v) { if (field != v) { field = v; wake() } }
     /** The camera moved: what is laid over the car by it moves with it. */
     var onCamera: ((Car3dCamera) -> Unit)? = null
-    val currentCamera: Car3dCamera? get() = camera
+    val currentCamera: Car3dCamera? get() = camera?.let(::appliedCamera)
+
+    private fun appliedCamera(base: Car3dCamera): Car3dCamera {
+        if (!driftChase || turned) return base
+        val yawShift = -steer * .42f
+        val pull = 1f - abs(power).coerceIn(0f, 1f) * .045f
+        return if (abs(yawShift) < 1e-4f && pull == 1f) base else base.copy(yaw = base.yaw + yawShift, scale = base.scale * pull)
+    }
 
     /** MG4 Hero's view [to], glided and turned to unless [animate] is false or there is no picture yet. */
     fun placeHero(to: Car3dCamera, animate: Boolean = true) {
         hero = true; coat = HERO_COAT
         middle = to.cx
+        yawVel = 0f; pitchVel = 0f
         standard = to; turned = false; goal = to
         if (camera == null || !showing || !animate) camera = to
         camera?.let { onCamera?.invoke(it) }
@@ -186,17 +220,30 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     fun sweepHero(to: Car3dCamera) {
         hero = true; coat = HERO_COAT
         middle = to.cx
+        yawVel = 0f; pitchVel = 0f
         camera = to.copy(yaw = to.yaw - SWEEP, scale = to.scale * .94f)
         standard = to; turned = false; goal = to
+        camera?.let { onCamera?.invoke(it) }
         wake()
     }
 
     /** What the floor and the cabin show: [powerNorm] -1 to 1, [charge] 0 to 1, [warm] null with the climate off. */
     fun studio(powerNorm: Float, charge: Float, warm: Boolean?) {
         val to = powerNorm.coerceIn(-1f, 1f).let { if (abs(it) < .03f) 0f else it }
-        val c = warm?.let(Car3dShot::Cabin)
+        val c = warm?.let { Car3dShot.Cabin(it) }
         if (to == powerTo && charge == soc && c?.warm == cabin?.warm) return
         powerTo = to; soc = charge; cabin = c
+        wake()
+    }
+
+    /** Detailed cabin thermal & defrost visualization (Climate 3D Hero page). */
+    fun climate(next: Car3dShot.Cabin?) {
+        val cur = cabin
+        val same = cur?.warm == next?.warm && cur?.power == next?.power && cur?.face == next?.face && cur?.feet == next?.feet &&
+            cur?.screen == next?.screen && cur?.defrostFront == next?.defrostFront && cur?.defrostRear == next?.defrostRear &&
+            cur?.seatL == next?.seatL && cur?.seatR == next?.seatR && cur?.wheelHeat == next?.wheelHeat && cur?.rhd == next?.rhd
+        if (same) return
+        cabin = next
         wake()
     }
 
@@ -232,6 +279,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     fun turn(dx: Float, dy: Float) {
         if (width <= 0 || standard == null) return
         val from = goal ?: return
+        yawVel = 0f; pitchVel = 0f
         // MG4 Hero's car keeps its place and size: only turned
         if (hero) {
             goal = from.copy(yaw = from.yaw - dx / width * TURN, pitch = (from.pitch - dy / width * TURN * .6f).coerceIn(Car3dCamera.LOWEST, Car3dCamera.HIGHEST))
@@ -242,9 +290,20 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         wake()
     }
 
+    /** A finger flicked at ([vx], [vy]) pixels a second: the car coasts and settles smoothly. */
+    fun fling(vx: Float, vy: Float) {
+        if (width <= 0 || standard == null || goal == null) return
+        yawVel = (-vx / width * TURN).coerceIn(-MAX_FLING, MAX_FLING)
+        pitchVel = (-vy / width * TURN * .45f).coerceIn(-MAX_FLING * .5f, MAX_FLING * .5f)
+        if (abs(yawVel) < FLING_STOP && abs(pitchVel) < FLING_STOP) { yawVel = 0f; pitchVel = 0f; return }
+        turned = true
+        wake()
+    }
+
     /** Back to the picture's view; false when it is there already. */
     fun straighten(): Boolean {
         if (!turned) return false
+        yawVel = 0f; pitchVel = 0f
         turned = false; goal = standard
         wake()
         return true
@@ -270,14 +329,14 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         val d = drawer ?: return
         val c = camera ?: return
         // Every other refresh while driving (30 a second); each one only while the car is being turned
-        val moving = goal?.let { !c.near(it) } == true
+        val moving = goal?.let { !c.near(it) } == true || yawVel != 0f || pitchVel != 0f
         val again = Choreographer.getInstance()
         if (!moving && skip) { skip = false; ticking = true; again.postFrameCallback(tick); return }
         skip = true
         val dt = if (last == 0L) 0f else ((now - last) / 1000f).coerceIn(0f, .1f)
         last = now
         val busy = advance(dt)
-        camera?.let { onCamera?.invoke(it) }
+        currentCamera?.let { onCamera?.invoke(it) }
         d.draw(shot(SystemClock.uptimeMillis()))
         main.removeCallbacks(edge)
         if (busy) { ticking = true; again.postFrameCallback(tick) }
@@ -293,6 +352,21 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     /** Everything moved on by [dt] seconds; true while something still moves. */
     internal fun advance(dt: Float): Boolean {
         var busy = false
+        if (yawVel != 0f || pitchVel != 0f) {
+            goal?.let { from ->
+                val ny = from.yaw + yawVel * dt
+                val rawPitch = from.pitch + pitchVel * dt
+                val np = rawPitch.coerceIn(Car3dCamera.LOWEST, Car3dCamera.HIGHEST)
+                if (np != rawPitch) pitchVel = 0f
+                goal = if (hero) from.copy(yaw = ny, pitch = np)
+                    else Car3dCamera.free(ny, np, width.toFloat(), height.toFloat(), middle)
+            }
+            val decay = exp(-dt * FLING_DAMP)
+            yawVel *= decay; pitchVel *= decay
+            if (abs(yawVel) < FLING_STOP) yawVel = 0f
+            if (abs(pitchVel) < FLING_STOP) pitchVel = 0f
+            if (yawVel != 0f || pitchVel != 0f) busy = true
+        }
         goal?.let { g ->
             val c = camera ?: g
             if (c.near(g)) camera = g else { camera = c.towards(g, 1 - exp(-dt * if (turned) 16f else if (hero) 6f else 7f)); busy = true }
@@ -318,12 +392,27 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
             windows[i] += (windowsTo[i] - windows[i]).coerceIn(-most, most)
             if (windows[i] != windowsTo[i]) busy = true
         }
+        for (i in 0..3) if (doors[i] != doorsTo[i]) {
+            val most = dt / DOOR_S
+            doors[i] += (doorsTo[i] - doors[i]).coerceIn(-most, most)
+            if (doors[i] != doorsTo[i]) busy = true
+        }
+        if (steer != steerTo) {
+            steer += (steerTo - steer) * (1 - exp(-dt * 12f))
+            if (abs(steer - steerTo) < 1e-3f) steer = steerTo else busy = true
+        }
+        cabin?.let { c ->
+            if (c.power > 0f && (c.face || c.feet || c.screen || c.defrostFront || c.defrostRear || c.wheelHeat)) {
+                cabinPhase = (cabinPhase + dt * (.35f + .55f * c.power)) % 1f
+                busy = true
+            }
+        }
         // MG4Dash's own studio floor: the road running with the car, the power's stream, the charge's pulse
         if (hero) {
             speedMps = abs(spin) / abs(CarMotion.degreesPerSecond(36f, false)).coerceAtLeast(1f) * 10f
             val to = if (speedMps > .3f) 1f else 0f
             roadAlpha += (to - roadAlpha).coerceIn(-dt * 2f, dt * 2f)
-            if (roadAlpha > 0f) { road = (road + (if (spin > 0f) -1 else 1) * minOf(speedMps * .4f, ROAD_MOST) * dt) % ROAD_PERIOD; if (to > 0f || roadAlpha != to) busy = true }
+            if (roadAlpha > 0f) { road = (road + (if (spin > 0f) 1 else -1) * minOf(speedMps * .4f, ROAD_MOST) * dt) % ROAD_PERIOD; if (to > 0f || roadAlpha != to) busy = true }
             power += (powerTo - power).coerceIn(-dt * 2.5f, dt * 2.5f)
             if (power != powerTo || power != 0f) busy = true
             if (power != 0f) phase = (phase + dt * (.5f + abs(power))) % 1f
@@ -345,12 +434,17 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         val connected = plug?.takeIf { it.connected == true }
         val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
             left, right, soc, if (connected == null || xray) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, if (xray) SHELL else look.paint)
-        return Car3dShot(width.toFloat(), height.toFloat(), camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat()),
+        val liveCabin = cabin?.let { c ->
+            Car3dShot.Cabin(c.warm, c.power, cabinPhase, c.face, c.feet, c.screen, c.defrostFront, c.defrostRear, c.seatL, c.seatR, c.wheelHeat, c.rhd)
+        }
+        val activeCam = (camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat())).let(::appliedCamera)
+        return Car3dShot(width.toFloat(), height.toFloat(), activeCam,
             Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
             connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },
-            backdrop, fx, cabin, coat,
+            backdrop, fx, liveCabin, coat,
             if (!xray) null else Car3dShot.Xray(charge, limit, heat, if (connected?.flowing != true) 0 else if (connected.mode == PlugMode.V2L) -1 else 1, fast,
-                if (connected?.flowing == true) 0f else drive, run))
+                if (connected?.flowing == true) 0f else drive, run),
+            doors.clone(), steer)
     }
 
     // ── Its surface ──
@@ -413,6 +507,14 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         private val SHELL = floatArrayOf(.02f, .10f, .28f)
         /** A window goes right down in this long (its last read place is caught up with, never ahead of it). */
         private const val WINDOW_S = 1.2f
+        /** A door swings fully open in this long. */
+        private const val DOOR_S = .45f
+        /** Maximum front wheel lock angle, radians. */
+        private val MAX_STEER = Math.toRadians(32.0).toFloat()
+        /** Orbit fling momentum cap, damping rate, and stop threshold (rad/s). */
+        private const val MAX_FLING = 5.5f
+        private const val FLING_DAMP = 4.2f
+        private const val FLING_STOP = .02f
         /** On a head unit too slow for it: fewer pixels. */
         private const val LESS = .7f
         private const val TWICE = 2f

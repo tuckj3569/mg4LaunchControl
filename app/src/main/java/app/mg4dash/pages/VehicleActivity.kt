@@ -37,11 +37,15 @@ class VehicleActivity : PageActivity() {
     companion object {
         private const val GEAR_POLL_MS = 750L
         internal const val SIDE_LIGHTS = 557880099   // VEH_SIDE_LGHT
+        const val EXTRA_GAUGES = "hero_gauges"
+        const val EXTRA_MODE = "hero_mode"
         /** The emulator's (and the screenshots') gear and lights. */
         @JvmField var MOCK_GEAR: Int? = 1
         @JvmField var MOCK_LIGHTS = false
-        /** The emulator's (and the screenshots') windows (FL FR RL RR, 0 closed to 1 open) and doors. */
+        /** The emulator's (and the screenshots') windows (FL FR RL RR, 0 closed to 1 open), doors and steering. */
         @JvmField var MOCK_WINDOWS: List<Float?> = listOf(0f, 0f, 0f, 0f)
+        @JvmField var MOCK_DOORS: List<Boolean?> = listOf(false, false, false, false)
+        @JvmField var MOCK_STEER_DEG: Float? = 0f
         @JvmField var MOCK_LOCKED: Boolean? = true
         /** The car's indicators, speed and brake pressure (the car card's reader; replaced in the tests). */
         @JvmField var motionReader: suspend () -> Triple<Int?, Float?, Int?> = { app.mg4dash.cards.CarCard.readMotionNow() }
@@ -118,6 +122,22 @@ class VehicleActivity : PageActivity() {
 
     private val modes = listOf(2 to R.string.dm_eco, 3 to R.string.dm_normal, 4 to R.string.dm_sport, 6 to R.string.dm_snow, 7 to R.string.dm_custom)
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        when {
+            intent.hasExtra(EXTRA_MODE) -> {
+                val m = when (intent.getIntExtra(EXTRA_MODE, 0)) {
+                    1 -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
+                    2 -> app.mg4dash.ui.HeroTopBar.Tab.CLIMATE
+                    else -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
+                }
+                hero?.showMode(m)
+            }
+            intent.hasExtra(EXTRA_GAUGES) -> hero?.showGaugesStage(intent.getBooleanExtra(EXTRA_GAUGES, false))
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         if (::stage.isInitialized) stage.plug.stop()
@@ -156,14 +176,23 @@ class VehicleActivity : PageActivity() {
             tiles.forEachIndexed { i, t -> t.view.gravity = android.view.Gravity.CENTER_VERTICAL; row.addView(t.view, kit.lp(0, -1, 1f, l = if (i > 0) 10 else 0)) }
             aids.addView(row, kit.lp(-1, 0, 1f, t = if (n > 0) 10 else 0))
         }
-        val mg4Control = if (!mg4ControlInstalled(this)) null else app.mg4dash.ui.HeroGlass.chip(kit, this, getString(R.string.vh_mg4control)) { Apps.open(this, Apps.MG4_CONTROL, "MG4 Control") }.apply { minHeight = kit.dp(52) }
-        hero = HeroVehicle(this, scene, style, listOf(
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_mode, R.string.hero_drive, bare(driveCard(), regenCard())),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_adas, R.string.hero_aids, aids),
-            // The odometer and the temperature are on the media's page
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_battery, R.string.hero_range, bare(rangeCard(), todayCard(), tilePairs(speed to charge).first())),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_settings, R.string.hero_tyres, bare(*listOfNotNull(unitCard(), mg4Control).toTypedArray())),
-        )).also { it.mount(body) }
+        val initialMode = when {
+            intent.hasExtra(EXTRA_MODE) -> when (intent.getIntExtra(EXTRA_MODE, 0)) {
+                1 -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
+                2 -> app.mg4dash.ui.HeroTopBar.Tab.CLIMATE
+                else -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
+            }
+            intent.getBooleanExtra(EXTRA_GAUGES, false) -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
+            else -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
+        }
+        hero = HeroVehicle(
+            this, scene, look, style,
+            listOf(
+                app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_mode, R.string.hero_drive, bare(driveCard(), regenCard()), R.string.hero_tab_drive),
+                app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_adas, R.string.hero_aids, aids, R.string.hero_tab_aids),
+            ),
+            initialMode = initialMode,
+        ).also { it.mount(body) }
         for (t in listOf(steering, brake, cruise, lane, aeb, tsr, udw, speed, charge)) t.view.background = app.mg4dash.ui.HeroGlass.tile(this, false)
     }
 
@@ -230,7 +259,11 @@ class VehicleActivity : PageActivity() {
                                 val (turn, speedNow, pedal) = motionReader()
                                 braking = app.mg4dash.showroom.CarMotion.brakeOf(pedal, braking)
                                 val reverse = gearNow == app.mg4dash.cards.CarCard.GEAR_R; val signal = app.mg4dash.showroom.CarMotion.signalOf(turn)
-                                hero?.stage?.follow(speedNow, reverse, signal, braking) ?: stage.follow(speedNow, reverse, signal, braking)
+                                hero?.stage?.let { st ->
+                                    st.follow(speedNow, reverse, signal, braking)
+                                    val steerRad = withContext(Dispatchers.IO) { readSteerRad() }
+                                    st.steer(steerRad)
+                                } ?: stage.follow(speedNow, reverse, signal, braking)
                             }
                             kotlinx.coroutines.delay(app.mg4dash.cards.CarCard.MOTION_MS)
                         }
@@ -252,12 +285,17 @@ class VehicleActivity : PageActivity() {
                             openings.windowsShown = available
                         }
                         hero?.stage?.windows(windows) ?: stage.car.showWindows(windows[0], windows[2])
+                        if (hero != null) {
+                            val doors = withContext(Dispatchers.IO) { readDoors() }
+                            hero?.stage?.doors(doors)
+                        }
                         kotlinx.coroutines.delay(GEAR_POLL_MS)
                     }
                 }
                 while (true) {
                     val (c, m) = withContext(Dispatchers.IO) { app.mg4dash.system.HeadUnitLoad.cpuPercent() to app.mg4dash.system.HeadUnitLoad.memoryMb() }
                     if (simple) { simpleView?.load(c, m); kotlinx.coroutines.delay(2_000); continue }
+                    if (hero != null) { hero?.load(c, m); kotlinx.coroutines.delay(2_000); continue }
                     cpu.first.text = c?.let { "$it %" } ?: "—"; cpu.second.progress = c ?: 0
                     ram.first.text = m?.let { (u, t) -> String.format(Locale.getDefault(), "%,d / %,d %s", u, t, getString(R.string.unit_mb)) } ?: "—"
                     unitLine?.text = getString(R.string.vh_cpu) + " " + (c?.let { "$it %" } ?: "—") + "  ·  " + getString(R.string.vh_ram) + " " +
@@ -274,6 +312,12 @@ class VehicleActivity : PageActivity() {
     /** The windows (FL FR RL RR) and the doors' lock. */
     private fun readOpenings(): Pair<List<Float?>, Boolean?> = if (app.mg4dash.BuildConfig.MOCK) MOCK_WINDOWS to MOCK_LOCKED
         else try { app.mg4dash.car.CarWindows.positions() to CarBridge.doorsLocked() } catch (_: Exception) { listOf<Float?>(null, null, null, null) to null }
+
+    private fun readDoors(): List<Boolean?> = if (app.mg4dash.BuildConfig.MOCK) MOCK_DOORS
+        else try { CarBridge.doorsOpen() } catch (_: Exception) { listOf(null, null, null, null) }
+
+    private fun readSteerRad(): Float? = if (app.mg4dash.BuildConfig.MOCK) MOCK_STEER_DEG?.let { Math.toRadians(it.toDouble()).toFloat() }
+        else try { CarBridge.steerAngleRad() } catch (_: Exception) { null }
 
     /** MG4Control installed on this car. */
     internal fun mg4ControlInstalled(c: android.content.Context) = app.mg4dash.system.Firmware.installed(c, Apps.MG4_CONTROL.packageName)
@@ -544,10 +588,11 @@ class VehicleActivity : PageActivity() {
     }
 
     private fun renderTrips(now: Long = System.currentTimeMillis()) {
-        if (!::todayKm.isInitialized && !simple) return
         val trips = app.mg4dash.energy.TripLog.trips.value
         val day = app.mg4dash.energy.TripLog.today(trips, app.mg4dash.energy.TripLog.current.value, now)
         val lastTrip = trips.firstOrNull()?.let { getString(R.string.tr_last, TripText.span(this, it)) } ?: getString(R.string.tr_none)
+        hero?.let { it.trips(TripText.dist(this, day.km), TripText.count(this, day.trips)); return }
+        if (!::todayKm.isInitialized && !simple) return
         simpleView?.let { it.trips(TripText.dist(this, day.km), TripText.count(this, day.trips), lastTrip.takeIf { trips.isNotEmpty() }); return }
         todayKm.text = TripText.dist(this, day.km)
         todayCount.text = TripText.count(this, day.trips)
@@ -600,6 +645,7 @@ class VehicleActivity : PageActivity() {
         aeb.value.text = VehicleState.aebLabel(s.fcwState, s.fcwBrakeMode); aeb.dot(s.fcwState?.let { it == 2 })
         tsr.value.text = VehicleState.onOff(s.tsr); tsr.dot(s.tsr?.let { it == 1 })
         udw.value.text = VehicleState.onOff(s.udw); udw.dot(s.udw?.let { it == 1 })
+        if (!::range.isInitialized) return
         range.text = s.rangeKm?.let { Units.distText(this, it.toFloat()) } ?: "—"
         soc.text = VehicleState.socLabel(s) ?: ""
         socGauge.soc = app.mg4dash.system.TrueSocStore.shown(s) ?: 0f

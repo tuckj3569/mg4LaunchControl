@@ -42,7 +42,12 @@ class HeroEnergyTest {
     private lateinit var before: VehicleState
 
     @Before fun setUp() { before = CarBridge.state.value; prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).commit() }
-    @After fun tearDown() { CarBridge.testState { before }; prefs.raw.edit().clear().commit() }
+    @After fun tearDown() {
+        CarBridge.testState { before }
+        EnergyActivity.MOCK_PACK_KW = null
+        EnergyActivity.MOCK_DC_PLUG = false
+        prefs.raw.edit().clear().commit()
+    }
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
     private fun lay(v: View) { v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1920, 720) }
@@ -58,7 +63,7 @@ class HeroEnergyTest {
         val c = Robolectric.buildActivity(EnergyActivity::class.java).setup()
         try { repeat(3) { lay(c.get().window.decorView); pass(300) }; test(c.get(), c.get().hero!!) } finally { c.pause().stop().destroy() }
     }
-    private fun xray(h: HeroBoard): Car3dShot.Xray = h.stage.car3d.shot(0L).xray!!
+    private fun xray(h: HeroBoard): Car3dShot.Xray = h.stage!!.car3d.shot(0L).xray!!
 
     @Test fun `what the X-ray car has inside fits the car it is drawn in`() {
         val inside = Car3dModel.inside(ctx); val car = Car3dModel.get(ctx)
@@ -95,7 +100,7 @@ class HeroEnergyTest {
         page { a, hero ->
             assertEquals(1, all(a.window.decorView, Car3dView::class.java).size)
             assertEquals(HeroBoard.CARD_W, hero.card.width); assertEquals(HeroBoard.CARD_H, hero.card.height)
-            assertTrue(hero.stage.car3d.currentCamera!!.cx > hero.card.right + 200)
+            assertTrue(hero.stage!!.car3d.currentCamera!!.cx > hero.card.right + 200)
             assertFalse(Themes.isLight(a))
             val words = hero.pages.flatMap { texts(it.view) }
             for (id in listOf(R.string.en_charge_now, R.string.en_ac_current, R.string.en_heating, R.string.en_schedule, R.string.en_start, R.string.en_end, R.string.en_finish,
@@ -124,7 +129,21 @@ class HeroEnergyTest {
 
     @Test fun `driving, the battery's power goes to the wheels`() {
         car(0, 60, 50f)
-        page { _, hero -> pass(2_500); assertTrue(xray(hero).drive > 0f); assertEquals(0, xray(hero).charge) }
+        page { a, hero ->
+            pass(2_500)
+            assertTrue(xray(hero).drive > 0f); assertEquals(0, xray(hero).charge)
+            assertEquals("auto-frames front when driving", app.mg4dash.ui.HeroSide.DRIVE, a.heroSide.side)
+        }
+    }
+
+    @Test fun `DC plug fallback lights fast-charge X-ray cables without charge history`() {
+        EnergyActivity.MOCK_DC_PLUG = true
+        car(1, 55)
+        page { _, hero ->
+            pass(700)
+            assertEquals(1, xray(hero).charge)
+            assertTrue("DC detected from plug fallback", xray(hero).fast)
+        }
     }
 
     @Test fun `an adapter for V2L opens its page, and the flat car stands by`() {

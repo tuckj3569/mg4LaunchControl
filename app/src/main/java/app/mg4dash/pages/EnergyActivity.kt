@@ -39,7 +39,17 @@ import java.util.Locale
  * consumption. Settings written to the same properties as the SAIC Energy app (EH32 EU).
  */
 class EnergyActivity : PageActivity() {
-    private companion object { const val V2L_CONFIRM_MS = 10_000L; const val ACTIONS_DP = 145; /** The motor at full power: as much light as the X-ray car has. */ const val DRIVE_KW = 80f }
+    companion object {
+        private const val V2L_CONFIRM_MS = 10_000L
+        private const val ACTIONS_DP = 145
+        /** The motor at full power: as much light as the X-ray car has. */
+        private const val DRIVE_KW = 80f
+        /** Fast power refresh in 3D X-ray mode so motor/battery pulses react smoothly. */
+        private const val XRAY_POWER_MS = 500L
+        /** Emulator / test overrides for X-ray live power & DC fast-charge plug. */
+        @JvmField var MOCK_PACK_KW: Float? = null
+        @JvmField var MOCK_DC_PLUG: Boolean = false
+    }
     /** Laid out to the screen's size: not enlarged in Grand affichage (28/11). */
     override val enlargedWhenBig: Boolean get() = false
     /** With the 3D car (Settings, Car) the page is one of its own, as the Vehicle page is, whatever the layout chosen, and always dark. */
@@ -48,6 +58,16 @@ class EnergyActivity : PageActivity() {
     private val hero3d by lazy { Prefs(this).car3d }
     internal var hero: app.mg4dash.ui.HeroBoard? = null
         private set
+    internal var heroPins: app.mg4dash.ui.HeroPins? = null
+        private set
+    internal val heroSide = app.mg4dash.ui.HeroSideController(start = app.mg4dash.ui.HeroSide.KEEPER)
+    private var batteryPin: app.mg4dash.ui.HeroPins.Pin? = null
+    private var motorPin: app.mg4dash.ui.HeroPins.Pin? = null
+    private var portPin: app.mg4dash.ui.HeroPins.Pin? = null
+    private var dcPlugged = false
+    private var gearNow: Int? = null
+    private var lastSignal = app.mg4dash.showroom.CarMotion.Signal.NONE
+    private var lastBraking = false
     /** The Simple view's panels, on its own page or in the 3D car's card. */
     private val compact get() = simple || hero3d
     override val pageTitle get() = getString(R.string.title_energy)
@@ -253,8 +273,12 @@ class EnergyActivity : PageActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { app.mg4dash.energy.ConsumptionCurve.curves.collect { renderHistory() } }
-                launch { app.mg4dash.energy.ChargeLog.live.collect { renderCharges() } }
+                launch { app.mg4dash.energy.ChargeLog.live.collect { renderCharges(); if (hero3d) showCar() } }
                 launch { app.mg4dash.energy.ChargeLog.history.collect { renderCharges() } }
+                if (hero3d) {
+                    launch { watchXrayMotion() }
+                    launch { watchXrayPower() }
+                }
                 while (true) { refreshProps(); delay(2_000) }
             }
         }
@@ -309,15 +333,23 @@ class EnergyActivity : PageActivity() {
         soc = kit.text("—", 34f).apply { setTextColor(Themes.energy(context)) }
         range = kit.text("—", 26f)
         power = kit.text("", 20f, R.color.text_sub)
-        val scene = app.mg4dash.ui.HeroStage(this, kit, app.mg4dash.showroom.CarLook(this), {}, energyCar)
+        val scene = app.mg4dash.ui.HeroStage(this, kit, app.mg4dash.showroom.CarLook(this), {}, energyCar, onLongPress = { openBattery() })
+        val pins = app.mg4dash.ui.HeroPins(this, scene)
+        heroPins = pins
+        batteryPin = pins.add(0f, .28f, -.05f, offsetYDp = 10f) { openBattery() }
+        motorPin = pins.add(0f, .42f, -1.32f, offsetYDp = -22f) { hero?.openPage(R.string.tr_col_cons) }
+        portPin = pins.add(.95f, .96f, -1.60f, floatArrayOf(.85f, .25f, -.45f), offsetYDp = -20f) {
+            if (VehicleState.isDischargeMode(CarBridge.state.value.chargeStatus)) showV2l() else hero?.openPage(R.string.vh_charge)
+        }
         chargesBox = buildCharges()
+        val topBar = app.mg4dash.ui.HeroTopBar(this, app.mg4dash.ui.HeroTopBar.Tab.GAUGES)
         val pages = listOf(
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_bolt, R.string.vh_charge, simpleCharge()),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_calendar, R.string.simple_schedule, simpleSchedule()),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_v2l, R.string.chg_v2l, simpleV2l()),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_cons_live, R.string.tr_col_cons, simpleConsumption()),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_chrono, R.string.chg_tab, chargesBox),
-            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_battery, R.string.hero_battery, heroBattery()),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_bolt, R.string.vh_charge, simpleCharge(), R.string.hero_tab_charge),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_calendar, R.string.simple_schedule, simpleSchedule(), R.string.hero_tab_sched),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_v2l, R.string.chg_v2l, simpleV2l(), R.string.hero_tab_v2l),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_cons_live, R.string.tr_col_cons, simpleConsumption(), R.string.hero_tab_usage),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_chrono, R.string.chg_tab, chargesBox, R.string.hero_tab_log),
+            app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_battery, R.string.hero_battery, heroBattery(), R.string.hero_tab_battery),
         )
         pages.forEach { FitText.shrink(it.view, .78f); app.mg4dash.ui.HeroGlass.dress(it.view) }
         val under = kit.column().apply {
@@ -330,7 +362,7 @@ class EnergyActivity : PageActivity() {
             }, kit.lp(-2, -2))
             addView(power, kit.lp(-2, -2, t = 6))
         }
-        hero = app.mg4dash.ui.HeroBoard(this, scene, pages, under, underDp = 86).also {
+        hero = app.mg4dash.ui.HeroBoard(this, scene, pages, under, underDp = 86, top = topBar.view).also {
             it.opened = { showCharges(it.pages[it.index].title == R.string.chg_tab) }
         }
         hero!!.mount(body)
@@ -356,17 +388,106 @@ class EnergyActivity : PageActivity() {
         return panel
     }
 
+    /** Live motion, reverse gear, lights and steering on the X-ray car. */
+    private suspend fun watchXrayMotion() {
+        var braking = false
+        try {
+            while (true) {
+                val scene = hero?.stage
+                if (scene == null || !VehicleActivity.motionOn(this)) {
+                    scene?.still(); braking = false; lastBraking = false; lastSignal = app.mg4dash.showroom.CarMotion.Signal.NONE
+                } else {
+                    val (turn, speedNow, pedal) = VehicleActivity.motionReader()
+                    braking = app.mg4dash.showroom.CarMotion.brakeOf(pedal, braking)
+                    val (gear, lights, steer) = withContext(Dispatchers.IO) {
+                        val g = if (app.mg4dash.BuildConfig.MOCK) VehicleActivity.MOCK_GEAR else try { app.mg4dash.car.ReadyState.gearRaw() } catch (_: Exception) { null }
+                        val l = if (app.mg4dash.BuildConfig.MOCK) VehicleActivity.MOCK_LIGHTS else try {
+                            CarProps.readAny(VehicleActivity.SIDE_LIGHTS).let { it.isNotEmpty() && it != "0" && it != "false" }
+                        } catch (_: Exception) { false }
+                        val st = if (app.mg4dash.BuildConfig.MOCK) VehicleActivity.MOCK_STEER_DEG?.let { Math.toRadians(it.toDouble()).toFloat() }
+                            else try { CarBridge.steerAngleRad() } catch (_: Exception) { null }
+                        Triple(g, l, st)
+                    }
+                    gearNow = gear
+                    val reverse = gear == app.mg4dash.cards.CarCard.GEAR_R
+                    val signal = app.mg4dash.showroom.CarMotion.signalOf(turn)
+                    lastSignal = signal
+                    lastBraking = braking
+                    scene.lit(lights)
+                    scene.steer(steer)
+                    scene.follow(speedNow, reverse, signal, braking)
+                    val s = CarBridge.state.value
+                    if (heroSide.update(gear, speedNow ?: s.speedKmh, VehicleState.isPlugged(s.chargeStatus), false)) {
+                        scene.face(heroSide.side)
+                    }
+                }
+                delay(app.mg4dash.cards.CarCard.MOTION_MS)
+            }
+        } finally { hero?.stage?.still() }
+    }
+
+    /** Faster 500 ms power + DC plug polling in 3D X-ray mode. */
+    private suspend fun watchXrayPower() {
+        while (true) {
+            val (kw, dc) = withContext(Dispatchers.IO) {
+                val dcNow = if (app.mg4dash.BuildConfig.MOCK) MOCK_DC_PLUG else try { CarBridge.dcPlugged() } catch (_: Exception) { false }
+                val kwNow = if (app.mg4dash.BuildConfig.MOCK && MOCK_PACK_KW != null) MOCK_PACK_KW
+                else {
+                    val v = try { CarProps.getFloat(CarProps.BMS_PACK_VOL) } catch (_: Exception) { null }
+                    val a = try { CarProps.getFloat(CarProps.BMS_PACK_CRNT) } catch (_: Exception) { null }
+                    if (v != null && a != null) v * a / 1000f else null
+                }
+                kwNow to dcNow
+            }
+            if (kw != null) packKw = kw
+            dcPlugged = dc
+            showCar()
+            delay(XRAY_POWER_MS)
+        }
+    }
+
     /** What the 3D car shows of all this. */
     private fun showCar() {
         val scene = hero?.stage ?: return
         val s = CarBridge.state.value
+        val plugged = VehicleState.isPlugged(s.chargeStatus)
         scene.plugged(app.mg4dash.showroom.PlugState.from(s))
-        val kw = packKw?.takeIf { !VehicleState.isPlugged(s.chargeStatus) } ?: 0f
+        val kw = packKw?.takeIf { !plugged } ?: 0f
         val live = app.mg4dash.energy.ChargeLog.live.value?.kind
-        scene.car3d.energy(energyCar.soc / 100f, energyCar.limit.takeIf { it in 1..99 }?.let { it / 100f }, energyCar.heat, live == app.mg4dash.energy.ChargeKind.DC,
+        val fast = live == app.mg4dash.energy.ChargeKind.DC || dcPlugged
+        val driveKw = if ((s.speedKmh ?: 0f) < 1f) 0f else kw
+        scene.car3d.energy(energyCar.soc / 100f, energyCar.limit.takeIf { it in 1..99 }?.let { it / 100f }, energyCar.heat, fast,
             // Standing still, what the cabin draws is not the motor's
-            if ((s.speedKmh ?: 0f) < 1f) 0f else kw / DRIVE_KW)
-        scene.follow(s.speedKmh, false, app.mg4dash.showroom.CarMotion.Signal.NONE, false)
+            driveKw / DRIVE_KW)
+        scene.follow(s.speedKmh, gearNow == app.mg4dash.cards.CarCard.GEAR_R, lastSignal, lastBraking)
+        if (heroSide.update(gearNow, s.speedKmh, plugged, false)) scene.face(heroSide.side)
+
+        // 3D-projected X-ray pins: battery pack, rear motor, charge port
+        val socText = VehicleState.socLabel(s) ?: if (energyCar.soc > 0f) "${Math.round(energyCar.soc)} %" else null
+        val batText = listOfNotNull(socText, if (energyCar.heat) getString(R.string.hero_pin_heating) else null).joinToString(" · ")
+        batteryPin?.update(batText.ifEmpty { null }, if (energyCar.heat) kit.color(R.color.accent_heat) else Themes.energy(this), urgent = energyCar.heat)
+        val motorText = if (!plugged && kotlin.math.abs(driveKw) >= .5f) {
+            val sign = if (driveKw < 0f) "−" else "+"
+            "$sign${String.format(Locale.getDefault(), "%.1f", kotlin.math.abs(driveKw))} kW"
+        } else null
+        motorPin?.update(motorText, if (driveKw < 0f) Themes.energy(this) else kit.color(R.color.accent_heat))
+        val portText = if (!plugged) null else {
+            val absKw = packKw?.let { kotlin.math.abs(it) }?.takeIf { it >= .1f }
+            val prefix = when {
+                VehicleState.isDischargeMode(s.chargeStatus) -> getString(R.string.chg_v2l)
+                fast -> "DC"
+                else -> "AC"
+            }
+            val kwPart = absKw?.let { "${String.format(Locale.getDefault(), "%.1f", it)} kW" }
+            val etaPart = s.chargeRemainMin?.takeIf { VehicleState.isCharging(s.chargeStatus) && it in 1..2000 }?.let { "${it / 60}h${"%02d".format(it % 60)}" }
+            listOfNotNull(prefix, kwPart, etaPart).joinToString(" · ")
+        }
+        val portAccent = when {
+            VehicleState.isDischargeMode(s.chargeStatus) -> kit.color(R.color.accent_heat)
+            VehicleState.isCharging(s.chargeStatus) -> Themes.energy(this)
+            else -> null
+        }
+        portPin?.update(portText, portAccent, urgent = VehicleState.isCharging(s.chargeStatus) || VehicleState.isDischarging(s))
     }
 
     /** The Simple view's panel, or its content alone in the 3D car's card, which has its title. */
@@ -815,7 +936,8 @@ class EnergyActivity : PageActivity() {
             if (compact) recentList.addView(board.label(R.string.chg_none_yet, 29f, R.color.text_sub, 3).apply { gravity = Gravity.CENTER }, kit.lp(-1, -1))
             else recentList.addView(kit.text(getString(R.string.chg_none_yet), 17f, R.color.text_sub), kit.lp(-1, -2, t = 10))
         }
-        done.forEach { s -> recentList.addView(recentRow(s), kit.lp(-1, kit.dp(if (hero3d) 76 else if (compact) 94 else 64), t = if (compact) 6 else 0)); if (hero3d) app.mg4dash.ui.HeroGlass.dress(recentList) }
+        done.forEach { s -> recentList.addView(recentRow(s), kit.lp(-1, kit.dp(if (hero3d) 76 else if (compact) 94 else 64), t = if (compact) 6 else 0)) }
+        if (hero3d) app.mg4dash.ui.HeroGlass.dress(recentList)
     }
 
     /** A finished session: kind, name and day, its small curve, its kWh. */
@@ -934,7 +1056,8 @@ class EnergyActivity : PageActivity() {
         val v2lPct = CarProps.v2lPercent(p.v2l)
         v2lStopPct = v2lPct
         setV2l(v2lPct?.let { v2ls.indexOf(it) })
-        val kw = if (p.volt != null && p.amp != null) p.volt * p.amp / 1000f else null
+        val kw = if (app.mg4dash.BuildConfig.MOCK && MOCK_PACK_KW != null) MOCK_PACK_KW
+            else if (p.volt != null && p.amp != null) p.volt * p.amp / 1000f else null
         packKw = kw
         paintV2lBottom(CarBridge.state.value)
         showCar()

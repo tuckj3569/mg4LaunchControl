@@ -44,7 +44,12 @@ class HeroVehicleTest {
     private val gear = VehicleActivity.MOCK_GEAR
 
     @Before fun setUp() { prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).commit() }
-    @After fun tearDown() { VehicleActivity.MOCK_GEAR = gear; prefs.raw.edit().clear().commit(); CarLook(ctx).stock() }
+    @After fun tearDown() {
+        VehicleActivity.MOCK_GEAR = gear
+        VehicleActivity.MOCK_DOORS = listOf(false, false, false, false)
+        VehicleActivity.MOCK_STEER_DEG = 0f
+        prefs.raw.edit().clear().commit(); CarLook(ctx).stock()
+    }
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
     private fun lay(v: View) { v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1920, 720) }
@@ -161,15 +166,33 @@ class HeroVehicleTest {
         assertFalse("nothing read is not OK", "OK" in words())
     }
 
-    @Test fun `the gauges have their page only when chosen, and driving off brings it`() {
-        page { _, hero -> assertTrue(hero.pages.none { it.view is SimpleDrivingPage }) }
-        GaugeSet(prefs).places = setOf(GaugePlace.TYRES)
-        page { a, hero ->
-            assertNotNull(a.gaugeHost)
-            hero.open(0); hero.controller.select(HeroSide.KEEPER)
-            hero.openings(4, listOf(0f, 0f, 0f, 0f), true, true)
-            assertTrue(hero.pages[hero.index].view is SimpleDrivingPage)
-        }
+    @Test fun `the lean Vehicle card has 4 tabs and Gauges opens the 3-panel Tyres-Chrono + 3D drift + Gauge cockpit`() = page { a, hero ->
+        assertEquals(4, hero.pages.size)
+        assertNotNull(a.gaugeHost)
+        assertFalse(hero.gaugesOpen)
+        assertEquals(View.VISIBLE, hero.card.visibility)
+        assertEquals(View.GONE, hero.gaugesLeftCard.visibility)
+        assertEquals(View.GONE, hero.gaugesStage.visibility)
+        assertFalse(hero.stage.driftMode)
+
+        hero.showGaugesStage(true)
+        assertTrue(hero.gaugesOpen)
+        assertEquals("defaults to Tyres tab on left", 0, hero.gaugesLeftIndex)
+        assertEquals(View.GONE, hero.card.visibility)
+        assertEquals(View.VISIBLE, hero.gaugesLeftCard.visibility)
+        assertEquals(View.VISIBLE, hero.gaugesStage.visibility)
+        assertTrue(hero.stage.driftMode)
+        assertEquals("centre 3D car pins stay active", View.VISIBLE, hero.stage.overlay.visibility)
+
+        hero.openGaugesLeft(1)
+        assertEquals("switches to ChronoTimer", 1, hero.gaugesLeftIndex)
+
+        hero.showGaugesStage(false)
+        assertFalse(hero.gaugesOpen)
+        assertFalse(hero.stage.driftMode)
+        assertEquals(View.VISIBLE, hero.card.visibility)
+        assertEquals(View.GONE, hero.gaugesLeftCard.visibility)
+        assertEquals(View.GONE, hero.gaugesStage.visibility)
     }
 
     @Test fun `never drawn, the car's picture is there after a while`() = page { _, hero ->
@@ -188,5 +211,17 @@ class HeroVehicleTest {
             }
             check(p.view, (p.view.parent as View).height)
         }
+    }
+
+    @Test fun `3D tyre and charge pins project inside the car stage and jump to Gauges Tyres on tap`() = page { a, hero ->
+        for (i in 0..3) hero.tyre(i, "2.5 bar", 21, if (i == 0) TyreStatus.LOW_PRESSURE else TyreStatus.NORMAL)
+        lay(a.window.decorView); pass(300)
+        val fl = hero.tyrePins[0].view
+        assertEquals(View.VISIBLE, fl.visibility)
+        assertTrue("pin stays right of the card: ${fl.translationX}", fl.translationX >= hero.stage.zoneLeft)
+        hero.open(0)
+        fl.performClick()
+        assertTrue(hero.gaugesOpen)
+        assertEquals(0, hero.gaugesLeftIndex)
     }
 }

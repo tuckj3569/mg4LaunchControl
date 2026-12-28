@@ -8,15 +8,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.mg4dash.car.CarBridge
+import app.mg4dash.car.CarProps
 import app.mg4dash.cards.CarCard
+import app.mg4dash.pages.EnergyActivity
 import app.mg4dash.pages.VehicleActivity
 
 /**
  * adb shell am broadcast -n app.mg4dash.emu/app.mg4dash.showroom.CarSimReceiver [--ei speed 50] [--ei turn 1] [--ei gear 4]
- *   [--ez lights true] [--ez brake true] [--ei windows 100] [--ei charge 13] [--ei soc 40]
+ *   [--ez lights true] [--ez brake true] [--ei windows 100] [--es doors 1000] [--ei steer 20] [--ez locked false]
+ *   [--ei charge 13] [--ei soc 40] [--ef kw 35] [--ez heat true] [--ez dc true]
  *
- * speed in km/h, -1 the simulation's own; turn: 0 none, 1 left, 2 right, 3 both; gear: 1 P, 2 R, 3 N, 4 D; windows: all, % open;
- * charge: the car's charge status (0 unplugged, 1 AC, 7 plugged, 13 V2L, 14 V2L adapter); speed and soc then reach the Energy page too.
+ * speed in km/h, -1 the simulation's own; turn: 0 none, 1 left, 2 right, 3 both; gear: 1 P, 2 R, 3 N, 4 D;
+ * windows: all, % open; doors: 4 chars (FL,FR,RL,RR, 1=open 0=closed); steer: road wheel angle in degrees (+left, -right);
+ * charge: the car's charge status (0 unplugged, 1 AC, 7 plugged, 13 V2L, 14 V2L adapter); kw: pack power (+drive/-regen);
+ * heat: battery PTC heating on/off; dc: DC fast-charge plug connected; speed and soc reach the Energy page too.
  */
 class CarSimReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,7 +29,19 @@ class CarSimReceiver : BroadcastReceiver() {
         if (intent.hasExtra("turn")) CarCard.debugTurn = intent.getIntExtra("turn", 0)
         if (intent.hasExtra("gear")) VehicleActivity.MOCK_GEAR = intent.getIntExtra("gear", 1)
         if (intent.hasExtra("lights")) VehicleActivity.MOCK_LIGHTS = intent.getBooleanExtra("lights", false)
+        if (intent.hasExtra("locked")) VehicleActivity.MOCK_LOCKED = intent.getBooleanExtra("locked", true)
         if (intent.hasExtra("windows")) VehicleActivity.MOCK_WINDOWS = List(4) { intent.getIntExtra("windows", 0) / 100f }
+        intent.getStringExtra("doors")?.takeIf { it.length >= 4 }?.let { d ->
+            VehicleActivity.MOCK_DOORS = (0..3).map { d[it] == '1' }
+        }
+        if (intent.hasExtra("steer")) VehicleActivity.MOCK_STEER_DEG = intent.getIntExtra("steer", 0).toFloat()
+        if (intent.hasExtra("kw")) {
+            val kw = intent.getFloatExtra("kw", 0f)
+            CarCard.debugLiveKw = kw
+            EnergyActivity.MOCK_PACK_KW = kw
+        }
+        if (intent.hasExtra("heat")) CarProps.setInt(CarProps.DRVNG_PTC_HEAT, if (intent.getBooleanExtra("heat", false)) 0 else 1, "sim heat")
+        if (intent.hasExtra("dc")) EnergyActivity.MOCK_DC_PLUG = intent.getBooleanExtra("dc", false)
         CarBridge.testState { s ->
             val charge = intent.getIntExtra("charge", s.chargeStatus ?: 0)
             s.copy(chargeStatus = charge, chargeCtrl = if (charge == 1) 1 else 2, dischargeCtrl = if (charge == 13) 1 else 2,
