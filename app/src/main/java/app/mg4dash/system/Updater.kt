@@ -22,6 +22,12 @@ import kotlinx.coroutines.launch
  */
 object Updater {
     private const val TAG = "Update"
+    /**
+     * MG4Dash's own updates: off in this launcher. The releases below are the original project's, and one of them would
+     * replace the 3D launcher. MG4Radio and MG4Link keep theirs. True again: the offer, its line and Update All as before.
+     */
+    @Volatile internal var offersDash = false
+
     private const val API = "https://api.github.com/repos/Skittle6938/MG4Dash/releases?per_page=10"
     /** Latest non-beta release (GitHub ignores pre-releases and drafts). */
     private const val API_STABLE = "https://api.github.com/repos/Skittle6938/MG4Dash/releases/latest"
@@ -428,6 +434,7 @@ object Updater {
      */
     /** False when refused: one already running, or maintenance mode ([InstallGate.allowed]). */
     fun start(context: Context, r: Release): Boolean {
+        if (!offersDash) { Log.i(TAG, "update refused: the original MG4Dash would replace the 3D launcher"); return false }
         if (!InstallGate.allowed(context)) { Log.i(TAG, "update refused: maintenance mode"); return false }
         if (!begin()) return false
         val app = context.applicationContext
@@ -454,6 +461,7 @@ object Updater {
 
     /** Installs an already-downloaded [apk] for [r] without touching the network (used by [UpdateAll]). */
     fun startLocal(context: Context, r: Release, apk: File): Boolean {
+        if (!offersDash) { Log.i(TAG, "update refused: the original MG4Dash would replace the 3D launcher"); return false }
         if (!InstallGate.allowed(context)) { Log.i(TAG, "update refused: maintenance mode"); return false }
         if (!begin()) return false
         val app = context.applicationContext

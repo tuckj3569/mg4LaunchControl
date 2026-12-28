@@ -59,18 +59,23 @@ object UpdatePrompt {
         val owner = activity as? LifecycleOwner ?: return
         owner.lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                val mine = try { Updater.latest(prefs.updateBeta) } catch (e: Exception) { Log.w(TAG, "periodic check: ${e.message}"); return@withContext }
+                var missed = false
+                val mine = if (!Updater.offersDash) null
+                else try { Updater.latest(prefs.updateBeta) } catch (e: Exception) { Log.w(TAG, "periodic check: ${e.message}"); return@withContext }
                 // Radio Dash where this version is validated (#111), or already installed anyway (#110): its updates
                 val rd = offered(app.mg4dash.system.RadioDashUpdater.firmwareTested, app.mg4dash.system.RadioDashUpdater.installed(activity),
                     { app.mg4dash.system.RadioDashUpdater.validated(it, prefs.updateBeta) }) {
-                    try { app.mg4dash.system.RadioDashUpdater.latest(prefs.updateBeta) } catch (e: Exception) { null }
+                    try { app.mg4dash.system.RadioDashUpdater.latest(prefs.updateBeta) } catch (e: Exception) { missed = true; null }
                 }
                 val aa = if (app.mg4dash.system.AirlinkUpdater.installedVersion(activity) != null)
-                    try { app.mg4dash.system.AirlinkUpdater.latest(prefs.updateBeta) } catch (e: Exception) { null }
+                    try { app.mg4dash.system.AirlinkUpdater.latest(prefs.updateBeta) } catch (e: Exception) { missed = true; null }
                 else null
+                // Nothing could be asked: not counted as a check, as when MG4Dash's own fails
+                if (missed && mine == null && rd == null && aa == null) return@withContext
                 remember(activity, mine?.version, rd?.version, aa?.version)
                 Log.i(TAG, "periodic check: MG4Dash ${mine?.version}, Radio Dash ${rd?.version}, MG4Link ${aa?.version}")
             }
+            if (!Updater.offersDash) return@launch
             val r = withContext(Dispatchers.IO) {
                 try { Updater.latestStable() } catch (e: Exception) { Log.w(TAG, "startup check: ${e.message}"); null }
             } ?: return@launch

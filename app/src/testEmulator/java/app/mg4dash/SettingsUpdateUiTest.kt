@@ -45,6 +45,7 @@ class SettingsUpdateUiTest {
     private val dashItem = Item(Target.DASH, "MG4Dash", Updater.Release("1.9.3-beta9", "", 3_000_000L, ""))
 
     @Before fun setUp() {
+        Updater.offersDash = true
         UpdateAll.setStatusForTest(Status.Idle)
         app.getSharedPreferences("mg4launcher", Context.MODE_PRIVATE).edit()
             .clear()
@@ -61,6 +62,7 @@ class SettingsUpdateUiTest {
     }
 
     @After fun tearDown() {
+        Updater.offersDash = false
         UpdateAll.setStatusForTest(Status.Idle)
     }
 
@@ -121,6 +123,21 @@ class SettingsUpdateUiTest {
         assertEquals("${BuildConfig.VERSION_NAME} → 9.9.9-beta1", state.text.toString())
         assertEquals(act.getString(R.string.st_update_install), button.text.toString())
         assertEquals(View.VISIBLE, button.visibility)
+    }
+
+    /** This launcher never offers the original MG4Dash, even with a newer version already found; the other two stay. */
+    @Test fun originalMg4DashNotOffered() {
+        Updater.offersDash = false
+        val act = Robolectric.buildActivity(SettingsActivity::class.java).setup().visible().get()
+        idle()
+
+        val topRow = findCard(act.window.decorView, "MG4Dash")!!.getChildAt(0) as ViewGroup
+        assertEquals(BuildConfig.VERSION_NAME, ((topRow.getChildAt(0) as ViewGroup).getChildAt(1) as TextView).text.toString())
+        assertEquals(View.GONE, topRow.getChildAt(1).visibility)
+        assertNotNull(findCard(act.window.decorView, "MG4Radio")); assertNotNull(findCard(act.window.decorView, "MG4Link"))
+        val apk = File(app.cacheDir, "dash.apk")
+        assertFalse(Updater.start(app, dashItem.release)); assertFalse(Updater.startLocal(app, dashItem.release, apk))
+        assertFalse(Updater.state.value.busy)
     }
 
     @Test fun updateAllShowsInlineProgressBarsPerCardWithNoGlobalBar() {

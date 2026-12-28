@@ -30,7 +30,9 @@ class InstallProps {
     private val lease = Download.tboxLease
     private val sleep = Download.sleep
     private val awaited = Download.awaitValidated
+    @org.junit.Before fun offers() { Updater.offersDash = true }
     @After fun restore() {
+        Updater.offersDash = false
         Download.attempt = attempt; Download.networks = networks; Download.tboxLease = lease; Download.sleep = sleep; Download.awaitValidated = awaited
         Prefs(c).valetMode = false
     }

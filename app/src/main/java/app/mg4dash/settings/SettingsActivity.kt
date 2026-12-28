@@ -701,8 +701,10 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** MG4Dash's own line; returns its handle. */
-    private fun dashUpdate(upd: LinearLayout, onUpdateChanged: () -> Unit = {}): UpdateEntry {
+    /** MG4Dash's own line; returns its handle, null when it offers no update ([app.mg4dash.system.Updater.offersDash]). */
+    private fun dashUpdate(upd: LinearLayout, onUpdateChanged: () -> Unit = {}): UpdateEntry? {
+        // This launcher's own version only: no check, no Install, not part of Update All
+        if (!app.mg4dash.system.Updater.offersDash) { diagTouches(updateLine(upd, "MG4Dash", BuildConfig.VERSION_NAME, null).card); return null }
         val appNew = prefs.raw.getString("upd_new_app", null)?.takeIf { app.mg4dash.system.Updater.isNewer(it) }
         val checked = prefs.raw.getLong("upd_checked_at", 0L) > 0L
         val row = updateLine(upd, "MG4Dash", when {
