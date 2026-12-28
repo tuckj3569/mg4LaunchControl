@@ -28,6 +28,7 @@ import app.mg4dash.car.CarWindows
 import app.mg4dash.car.CruiseMode
 import app.mg4dash.car.DriveSettings
 import app.mg4dash.car.OnePedalConfig
+import app.mg4dash.car.ReadyState
 import app.mg4dash.car.VehicleState
 import app.mg4dash.cards.CardPlace
 import app.mg4dash.chrono.ChronoCard
@@ -55,6 +56,8 @@ import java.util.Locale
 /** What the drawers ask of the launcher around them. */
 internal interface BetterHost {
     fun toggleDoors()
+    /** The car switched off; refused unless a fresh reading says P and standing still. */
+    fun powerOff()
     fun style()
     /** The cabin glowing warm (true) or cool (false), or as it is (null). */
     fun cabin(warm: Boolean?)
@@ -154,6 +157,20 @@ internal class DriveDrawer(private val a: AppCompatActivity, private val host: B
     internal val lock: BetterTile = tile(R.drawable.ic_sc_doors, R.string.better_lock) { lockAsk.tap(ask = locked == true) { host.toggleDoors() } }
     private val paint = tile(R.drawable.ic_car, R.string.better_paint) { host.style() }
 
+    // Greyed once the car is known to be out of P or moving; [BetterHost.powerOff] reads both again
+    private val offAsk = AskTwice { paintOff() }
+    private var gear: Int? = null
+    internal val off: BetterTile = tile(R.drawable.ic_sc_power, R.string.better_car_off) { offAsk.tap(ask = true) { host.powerOff() } }
+
+    private fun paintOff() {
+        off.paint(false, a.getString(if (offAsk.asked) R.string.better_car_off_ask else R.string.better_car_off), asking = offAsk.asked)
+        off.enabled(!driving())
+    }
+    private fun driving() = gear.let { it != null && it != ReadyState.GEAR_PARK } || (car.speedKmh ?: 0f) > 1f
+    private fun parking() { if (driving()) offAsk.drop(); paintOff() }
+
+    fun gear(now: Int?) { gear = now; parking() }
+
     private fun tile(icon: Int, name: Int, act: () -> Unit) = BetterTile(a, icon, a.getString(name), wide = true, onClick = act)
 
     private fun paintLock() {
@@ -184,10 +201,13 @@ internal class DriveDrawer(private val a: AppCompatActivity, private val host: B
         addView(regen.view, k.lp(-1, 0, 1.2f, t = 6))
         addView(two(lane, lock), k.lp(-1, 0, 1f, t = 12))
         addView(two(aeb, paint), k.lp(-1, 0, 1f, t = 8))
-        addView(Better.text(a, a.getString(R.string.better_more_aids) + "  ›", 17f, Better.SUB).apply {
-            gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-            setOnClickListener { more() }
-        }, k.lp(-1, k.dp(40), t = 4))
+        addView(k.row().apply {
+            addView(off.view, k.lp(0, -1, 1f))
+            addView(Better.text(a, a.getString(R.string.better_more_aids) + "  ›", 17f, Better.SUB).apply {
+                gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                setOnClickListener { more() }
+            }, k.lp(0, -1, 1f, l = 8))
+        }, k.lp(-1, k.dp(52), t = 8))
     }
 
     /** What the drawer has no room for, only what this car gives. */
@@ -274,6 +294,7 @@ internal class DriveDrawer(private val a: AppCompatActivity, private val host: B
 
     fun open(i: Int) {
         tab = i; tabs.chosen = i
+        offAsk.drop()
         // INVISIBLE: each keeps its size, nothing is laid out again
         pages.forEachIndexed { n, v -> v.visibility = if (n == i) View.VISIBLE else View.INVISIBLE }
         chrono.shown(shown && i == 2)
@@ -288,7 +309,7 @@ internal class DriveDrawer(private val a: AppCompatActivity, private val host: B
         if (on) {
             cr.registerContentObserver(Settings.System.getUriFor(MODE), false, watch); cr.registerContentObserver(Settings.System.getUriFor(LEVEL), false, watch)
             paintBrightness()
-        } else { cr.unregisterContentObserver(watch); lockAsk.drop() }
+        } else { cr.unregisterContentObserver(watch); lockAsk.drop(); offAsk.drop() }
     }
 
     fun render(s: VehicleState) {
@@ -298,6 +319,7 @@ internal class DriveDrawer(private val a: AppCompatActivity, private val host: B
         regen.tiles[4].view.visibility = if (OnePedalConfig.offered()) View.VISIBLE else View.GONE
         lane.paint(s.lasMode != null && s.lasMode != 1, a.getString(R.string.better_lane) + "\n" + VehicleState.lasLabel(s.lasMode))
         aeb.paint(s.fcwState == 2, a.getString(R.string.better_aeb) + "\n" + VehicleState.aebLabel(s.fcwState, s.fcwBrakeMode))
+        parking()
     }
 
     private companion object { const val TAG = "BetterDrive"; const val MODE = "screen_brightness_mode"; const val LEVEL = "screen_brightness" }

@@ -162,7 +162,7 @@ object ShortcutsPanel : Application.ActivityLifecycleCallbacks {
 
     /** The car switched off (refused while driving); [done] on the main thread: it was sent or not. */
     private var powerOffPending = false
-    private fun powerOff(context: Context, done: (Boolean) -> Unit) {
+    internal fun powerOff(context: Context, done: (Boolean) -> Unit) {
         if (powerOffPending) return
         powerOffPending = true
         Log.i(TAG, "switch off asked")

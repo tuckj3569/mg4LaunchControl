@@ -166,4 +166,7 @@
     <string name="better_quick" translatable="false">Quick cabin</string>
     <string name="better_page_style" translatable="false">Style of the other pages</string>
     <string name="better_where_gauges" translatable="false">Home: swipe up or down on the music, at the right of the car.</string>
+    <string name="better_car_off" translatable="false">Turn off car</string>
+    <string name="better_car_off_ask" translatable="false">Tap to turn off</string>
+    <string name="better_car_off_sent" translatable="false">Asked the car to turn off</string>
 </resources>

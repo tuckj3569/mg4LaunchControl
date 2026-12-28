@@ -183,6 +183,28 @@ class BetterLauncherTest {
         assertFalse("asks", words == h.keeper.vent.said.toString())
     }
 
+    @Test fun `turning the car off asks for a second touch, and only in P and standing still`() = home { a, h ->
+        try {
+            var sent = 0
+            h.powerOffForTest = { sent++ }
+            h.open(BetterPane.CAR); CarBridge.testState { it.copy(speedKmh = 0f) }; pass(1_000)
+            val off = h.drive.off; val name = a.getString(R.string.better_car_off)
+            assertTrue(off.view.isEnabled)
+            off.view.performClick(); assertEquals("asks first", 0, sent); assertEquals(a.getString(R.string.better_car_off_ask), off.said.toString())
+            off.view.performClick(); assertEquals(1, sent); assertEquals(name, off.said.toString())
+            // The question goes by itself, and with the drawer
+            off.view.performClick(); pass(3_500); assertEquals(name, off.said.toString())
+            off.view.performClick(); h.home(); assertEquals(name, off.said.toString()); h.open(BetterPane.CAR)
+            // Out of P, or moving: greyed, and what was asked is forgotten
+            off.view.performClick(); VehicleActivity.MOCK_GEAR = 4; pass(1_500)
+            assertFalse(off.view.isEnabled); assertEquals(name, off.said.toString())
+            VehicleActivity.MOCK_GEAR = 1; pass(1_500); assertTrue(off.view.isEnabled)
+            off.view.performClick(); CarBridge.testState { it.copy(speedKmh = 12f) }; pass(200)
+            assertFalse(off.view.isEnabled); assertEquals(name, off.said.toString())
+            assertEquals(1, sent)
+        } finally { VehicleActivity.MOCK_GEAR = 1 }
+    }
+
     @Test fun `a wheel button or another page opens its own drawer of the home`() {
         assertEquals(VehicleActivity.MODE_CLIMATE, WheelPage.CLIMATE.intent(ctx).getIntExtra(VehicleActivity.EXTRA_MODE, -1))
         assertEquals(VehicleActivity.MODE_VEHICLE, WheelPage.VEHICLE.intent(ctx).getIntExtra(VehicleActivity.EXTRA_MODE, -1))

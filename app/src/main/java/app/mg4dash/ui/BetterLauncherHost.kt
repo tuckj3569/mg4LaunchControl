@@ -55,6 +55,8 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         private set
     internal var climateOpen = false
         private set
+    /** The car's off button, in the tests. */
+    internal var powerOffForTest: (() -> Unit)? = null
     /** The doors' button, in the tests. */
     internal var doorToggleForTest: ((Boolean?) -> Unit)? = null
 
@@ -214,6 +216,11 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         a.lifecycleScope.launch(Dispatchers.IO) { if (was != null) CarBridge.setDoors(!was) else CarBridge.lockDoors() }
     }
 
+    override fun powerOff() {
+        powerOffForTest?.let { it(); return }
+        ShortcutsPanel.powerOff(a) { sent -> Toasts.show(a, a.getString(if (sent) R.string.better_car_off_sent else R.string.power_off_driving)) }
+    }
+
     override fun style() { StyleWindow.show(a, look) { stage.repaint() } }
 
     private fun glow(warm: Boolean?) = warm?.let { Car3dShot.Cabin(warm = it, power = 1f, face = true, screen = it) }
@@ -321,7 +328,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         stage.lit(n.lights); stage.windows(n.windows); stage.doors(n.doors)
         if (locked != null && n.locked != null && n.locked != locked) stage.car3d.flashHazard(2)
         locked = n.locked
-        drive.locked(n.locked)
+        drive.locked(n.locked); drive.gear(n.gear)
         keeper.openings(n.locked, n.windows.any { (it ?: 0f) > .02f }, BuildConfig.MOCK || CarWindows.available)
     }
 
