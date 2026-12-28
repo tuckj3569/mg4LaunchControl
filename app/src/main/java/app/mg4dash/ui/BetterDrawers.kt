@@ -34,6 +34,7 @@ import app.mg4dash.chrono.ChronoCard
 import app.mg4dash.chrono.ChronoWindow
 import app.mg4dash.climate.ClimateHold
 import app.mg4dash.energy.ChargeLimit
+import app.mg4dash.energy.ChargeSpeed
 import app.mg4dash.media.MediaHub
 import app.mg4dash.pages.EnergyActivity
 import app.mg4dash.pages.SoundActivity
@@ -368,8 +369,13 @@ internal class EnergyDrawer(private val a: AppCompatActivity, private val host: 
 
     private val soc = Better.text(a, "—", 44f, medium = true)
     private val range = Better.text(a, "", 20f, Better.SUB)
-    private val power = Better.text(a, "", 28f, medium = true).apply { gravity = Gravity.END }
-    private val status = Better.text(a, "", 17f, Better.SUB).apply { gravity = Gravity.END }
+    /** While charging: the power, the range gained a minute and the time left; under it, what the mains give. */
+    internal val power = Better.text(a, "", POWER_SP, medium = true).apply { gravity = Gravity.END }
+    internal val status = Better.text(a, "", 17f, Better.SUB).apply { gravity = Gravity.END }
+    /** The battery's power, negative when it is being filled, and the mains' voltage and current (AC charge only). */
+    private var kw: Float? = null
+    private var acVolt: Float? = null
+    private var acAmp: Float? = null
 
     private val amps = BetterChoice(a, listOf("6 A", "8 A", "16 A", a.getString(R.string.better_max)).map { 0 to it }, sp = 20f) { i ->
         current = i + 1; send { CarProps.setInt(CarProps.ALTNG_CHRG_CRNT, i + 1, "AC current") }
@@ -422,13 +428,16 @@ internal class EnergyDrawer(private val a: AppCompatActivity, private val host: 
     private fun scheduled() = reserve == 1 || reserve == 3
     private fun send(write: () -> Unit) { askedAt = SystemClock.elapsedRealtime(); a.lifecycleScope.launch(Dispatchers.IO) { write() }; paint() }
 
-    class Read(val current: Int?, val heat: Int?, val reserve: Int?)
+    class Read(val current: Int?, val heat: Int?, val reserve: Int?, val acVolt: Float? = null, val acAmp: Float? = null)
     /** Off the main thread. */
     fun read(): Read {
         fun of(id: Int) = try { CarProps.getInt(id) } catch (_: Exception) { null }
-        return Read(of(CarProps.ALTNG_CHRG_CRNT), of(CarProps.DRVNG_PTC_HEAT), of(CarProps.RESER_CTRL))
+        fun real(id: Int) = try { CarProps.getFloat(id) } catch (_: Exception) { null }
+        try { ChargeSpeed.readCarCons() } catch (_: Exception) {}
+        return Read(of(CarProps.ALTNG_CHRG_CRNT), of(CarProps.DRVNG_PTC_HEAT), of(CarProps.RESER_CTRL), real(CarProps.ONBD_CHRG_AC_VOL), real(CarProps.ONBD_CHRG_AC_CRNT))
     }
     fun props(r: Read) {
+        acVolt = r.acVolt?.takeIf { it in 80f..450f }; acAmp = r.acAmp?.takeIf { it.isFinite() && it > 0f }; paintPower()
         if (SystemClock.elapsedRealtime() - askedAt < HOLD_MS) return
         r.current?.let { current = it }; r.reserve?.let { reserve = it }
         r.heat?.let { heating = it == 0 }
@@ -436,11 +445,27 @@ internal class EnergyDrawer(private val a: AppCompatActivity, private val host: 
     }
 
     fun power(kw: Float?, gun: Boolean?) {
-        val v = kw ?: 0f
-        power.text = String.format(Locale.getDefault(), "%+.1f kW", v)
-        power.setTextColor(when { v < -.5f -> Better.TEAL; v > .5f -> Better.AMBER; else -> Better.TEXT })
+        this.kw = kw; paintPower()
         if (gun != gunLocked) { gunLocked = gun; plugAsk.drop(); paint() }
         else if (!gunSeen) { gunSeen = true; paint() }
+    }
+
+    private fun paintPower() {
+        val s = car; val v = kw ?: 0f
+        power.setTextColor(when { v < -.5f -> Better.TEAL; v > .5f -> Better.AMBER; else -> Better.TEXT })
+        val label = if (VehicleState.isPlugged(s.chargeStatus)) VehicleState.chargeStatusLabel(s.chargeStatus) else a.getString(R.string.better_not_plugged)
+        if (!VehicleState.isCharging(s.chargeStatus) || VehicleState.isDischarging(s)) {
+            power.textSize = POWER_SP; power.text = String.format(Locale.getDefault(), "%+.1f kW", v); status.text = label
+            return
+        }
+        val filled = (-v).coerceAtLeast(0f)
+        val words = listOfNotNull(ChargeText.kw(filled) + " kW", ChargeSpeed.format(a, filled, s)?.let { "+$it" },
+            s.chargeRemainMin?.takeIf { it in 1..2000 }?.let { ChargeText.minutes(a, it.toLong()) }).joinToString(" · ")
+        power.textSize = LIVE_SP
+        val wide = power.paint.measureText(words)
+        if (wide > k.dp(LIVE_W)) power.textSize = LIVE_SP * k.dp(LIVE_W) / wide
+        power.text = words
+        status.text = acVolt?.let { "${Math.round(it)} V" + (acAmp?.let { i -> " · ${Math.round(i)} A" } ?: "") } ?: label
     }
 
     fun shown(on: Boolean) { if (!on) plugAsk.drop() }
@@ -452,7 +477,7 @@ internal class EnergyDrawer(private val a: AppCompatActivity, private val host: 
         soc.text = TrueSocStore.shownPercent(s)?.let { "$it %" } ?: "—"
         range.text = s.rangeKm?.let { Units.distText(a, it.toFloat()) } ?: ""
         val plugged = VehicleState.isPlugged(s.chargeStatus)
-        status.text = if (plugged) VehicleState.chargeStatusLabel(s.chargeStatus) else a.getString(R.string.better_not_plugged)
+        paintPower()
         amps.chosen = (current ?: 0) - 1
         limit.chosen = limits.indexOf(ChargeLimit.shown(a, null))
         val charging = VehicleState.isChargingActive(s); val giving = VehicleState.isDischarging(s)
@@ -468,7 +493,13 @@ internal class EnergyDrawer(private val a: AppCompatActivity, private val host: 
         schedule.paint(scheduled()); heat.paint(heating)
     }
 
-    private companion object { const val HOLD_MS = 4_000L }
+    private companion object {
+        const val HOLD_MS = 4_000L
+        const val POWER_SP = 28f
+        /** The charge's line: its size, and the width beside a "100 %". */
+        const val LIVE_SP = 20f
+        const val LIVE_W = 286
+    }
 }
 
 /** Parked: the climate kept on, and the cabin made ready at a touch. */

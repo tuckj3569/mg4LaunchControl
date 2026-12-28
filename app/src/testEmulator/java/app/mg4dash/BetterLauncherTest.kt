@@ -18,6 +18,7 @@ import app.mg4dash.system.Prefs
 import app.mg4dash.system.WheelPage
 import app.mg4dash.ui.BetterLauncherHost
 import app.mg4dash.ui.BetterPane
+import app.mg4dash.ui.EnergyDrawer
 import app.mg4dash.ui.HeroClimatePanel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +85,37 @@ class BetterLauncherTest {
         h.bottom.button(BetterPane.MEDIA).performClick(); settle(a)
         assertNull(h.pane)
         assertTrue(drawers.values.all { it.visibility == View.GONE })
+    }
+
+    @Test fun `a charge says its power, the range it gives a minute, the time left and the mains`() {
+        CarBridge.testState { it.copy(chargeStatus = 1, chargeCtrl = 1, dischargeCtrl = 2, chargeRemainMin = 75, batteryPercent = 60, socPrecise = null, rangeKm = 250) }
+        home { a, h ->
+            val e = h.energy
+            fun ac(volts: Float?, amps: Float?) = e.props(EnergyDrawer.Read(null, null, null, volts, amps))
+            h.open(BetterPane.ENERGY); settle(a)
+            for (miles in listOf(false, true)) {
+                Prefs(a).units = if (miles) 2 else 1
+                ac(230f, 32f); e.power(-7.1f, true); lay(a.window.decorView)
+                val unit = if (miles) "mi/min" else "km/min"
+                assertTrue("${e.power.text}", Regex("7\\.1 kW · \\+\\d+\\.\\d $unit · 1 h 15.*").matches(e.power.text))
+                assertEquals("230 V · 32 A", e.status.text.toString())
+            }
+            // The longest there is, whole beside "100 %"
+            CarBridge.testState { it.copy(batteryPercent = 100, chargeRemainMin = 1_199) }; pass(100)
+            e.power(-10.9f, true); settle(a); e.power(-10.9f, true); lay(a.window.decorView)
+            assertEquals(1, e.power.lineCount); assertEquals(0, e.power.layout.getEllipsisCount(0))
+            assertTrue(e.power.layout.getLineWidth(0) <= e.power.width)
+            // A trickle: no speed. DC: no mains, the car's own word
+            e.power(-.2f, true); assertFalse(e.power.text.contains("/min"))
+            ac(null, null); e.power(-90f, true)
+            assertTrue(e.power.text.startsWith("90 kW · +")); assertEquals(VehicleState.chargeStatusLabel(1), e.status.text.toString())
+            // The bar keeps to the battery, the range and the limit
+            fun words(v: View): String = (v as? android.widget.TextView)?.text?.toString() ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).joinToString(" ") { words(g.getChildAt(it)) } }.orEmpty()
+            assertFalse(words(h.top.view).contains("/min"))
+            // Current given away: as before
+            CarBridge.testState { it.copy(chargeStatus = 13, dischargeCtrl = 1) }; pass(100); e.power(2f, true)
+            assertEquals("+2.0 kW", e.power.text.toString())
+        }
     }
 
     @Test fun `the climate opens over everything and leaves the bar in reach`() = home { a, h ->
