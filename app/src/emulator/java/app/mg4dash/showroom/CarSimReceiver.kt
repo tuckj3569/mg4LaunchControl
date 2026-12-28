@@ -16,13 +16,14 @@ import app.mg4dash.pages.VehicleActivity
 /**
  * adb shell am broadcast -n app.mg4dash.emu/app.mg4dash.showroom.CarSimReceiver [--ei speed 50] [--ei turn 1] [--ei gear 4]
  *   [--ez lights true] [--ez brake true] [--ei windows 100] [--es doors 1000] [--ei steer 20] [--ez locked false]
- *   [--ei charge 13] [--ei soc 40] [--ef kw 35] [--ez heat true] [--ez dc true] [--ei remain 75] [--ef volts 230] [--ef amps 32]
+ *   [--ei charge 13] [--ei soc 40] [--ef kw 35] [--ez heat true] [--ez dc true] [--ei remain 75] [--ef volts 230] [--ef amps 32] [--ez callbanner true]
  *
  * speed in km/h, -1 the simulation's own; turn: 0 none, 1 left, 2 right, 3 both; gear: 1 P, 2 R, 3 N, 4 D;
  * windows: all, % open; doors: 4 chars (FL,FR,RL,RR, 1=open 0=closed); steer: road wheel angle in degrees (+left, -right);
  * charge: the car's charge status (0 unplugged, 1 AC, 7 plugged, 13 V2L, 14 V2L adapter); kw: pack power (+drive/-regen);
  * heat: battery PTC heating on/off; dc: DC fast-charge plug connected; speed and soc reach the Energy page too;
- * remain: minutes of charge left; volts and amps: what the mains give to the on-board charger.
+ * remain: minutes of charge left; volts and amps: what the mains give to the on-board charger;
+ * callbanner: the car's phone app taken as a known one, so that Settings shows the call banner's row.
  */
 class CarSimReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -45,6 +46,7 @@ class CarSimReceiver : BroadcastReceiver() {
         if (intent.hasExtra("dc")) EnergyActivity.MOCK_DC_PLUG = intent.getBooleanExtra("dc", false)
         if (intent.hasExtra("volts")) CarProps.setInt(CarProps.ONBD_CHRG_AC_VOL, Math.round(intent.getFloatExtra("volts", 0f)), "sim mains")
         if (intent.hasExtra("amps")) CarProps.setInt(CarProps.ONBD_CHRG_AC_CRNT, Math.round(intent.getFloatExtra("amps", 0f)), "sim mains")
+        if (intent.hasExtra("callbanner")) app.mg4dash.ui.GlobalCallBanner.fitsForTest = intent.getBooleanExtra("callbanner", false)
         CarBridge.testState { s ->
             val charge = intent.getIntExtra("charge", s.chargeStatus ?: 0)
             s.copy(chargeStatus = charge, chargeRemainMin = if (intent.hasExtra("remain")) intent.getIntExtra("remain", 0) else s.chargeRemainMin, chargeCtrl = if (charge == 1) 1 else 2, dischargeCtrl = if (charge == 13) 1 else 2,
