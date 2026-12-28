@@ -247,7 +247,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                     widget.shown(pane != BetterPane.MEDIA && !climateOpen); drive.shown(pane == BetterPane.CAR)
                     top.refreshProfile()
                     launch(Dispatchers.IO) { ChargeLimit.follow(a) }
-                    launch { ChargeLimit.known.collect { top.render(car); energy.render(car) } }
+                    launch { ChargeLimit.updates.collect { top.render(car); energy.render(car) } }
                     launch { app.mg4dash.climate.CabinTemp.follow(a) { top.inside(it) } }
                     launch { CarBridge.driveRefused.collect { Toasts.show(a, R.string.dv_not_confirmed) } }
                     launch { CarBridge.state.collect { render(it) } }
