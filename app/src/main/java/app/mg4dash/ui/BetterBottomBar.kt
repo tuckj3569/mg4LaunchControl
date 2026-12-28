@@ -81,35 +81,39 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
 
     // ── The cabin ──
 
-    /** A heated thing: its picture, and its three levels for a seat. */
-    internal inner class Heat(icon: Int, name: Int, levels: Boolean, onClick: () -> Unit) {
+    /** A heated seat: its picture and its three levels. */
+    internal inner class Heat(icon: Int, name: Int, onClick: () -> Unit) {
         private val image = Better.icon(a, icon, Better.SUB)
-        private val dots = if (levels) List(3) { View(a) } else emptyList()
+        private val dots = List(3) { View(a) }
         var level = 0
             private set
         val view: LinearLayout = k.column().apply {
             gravity = Gravity.CENTER; isClickable = true; isFocusable = true
             contentDescription = a.getString(name)
             addView(image, k.lp(k.dp(32), k.dp(32)))
-            if (levels) addView(k.row().apply {
+            addView(k.row().apply {
                 dots.forEachIndexed { i, d -> addView(d, k.lp(k.dp(10), k.dp(4), l = if (i > 0) 4 else 0)) }
             }, k.lp(-2, -2, t = 5))
             setOnClickListener { onClick() }
         }
-        fun paint(level: Int, icon: Int? = null) {
+        fun paint(level: Int, icon: Int) {
             this.level = level
-            if (icon != null) image.setImageResource(icon)
+            image.setImageResource(icon)
             image.setColorFilter(if (level > 0) Better.AMBER else Better.TEXT)
-            // The wheel has one level: a ring round it
-            view.background = if (dots.isEmpty() && level > 0) Better.shape(a, 0x22FFA63D, 18, Better.AMBER, 2f) else null
             dots.forEachIndexed { i, d -> d.background = Better.shape(a, if (i < level) Better.AMBER else 0x3DFFFFFF, 2, 0) }
         }
     }
 
-    internal val wheel = Heat(R.drawable.ic_wheel_heat, R.string.hero_wheel_heat, false) { CarBridge.toggleWheelHeat() }
+    /** Where the air goes; a touch: feet, face, windscreen, one at a time. Several together are chosen on the climate. */
+    private val flowIcon = Better.icon(a, R.drawable.ic_flow_face)
+    internal val flow = FrameLayout(a).apply {
+        isClickable = true; isFocusable = true
+        addView(flowIcon, FrameLayout.LayoutParams(k.dp(40), k.dp(40), Gravity.CENTER))
+        setOnClickListener { CarBridge.setFanDirection(nextFlow(CarBridge.state.value.fanDirection)) }
+    }
     // Left and right as in the car, whichever side is driven from
-    internal val seatL = Heat(R.drawable.ic_seat_heat_0, R.string.hero_seat_left, true) { CarBridge.stepSeatHeat(true) }
-    internal val seatR = Heat(R.drawable.ic_seat_heat_0, R.string.hero_seat_right, true) { CarBridge.stepSeatHeat(false) }
+    internal val seatL = Heat(R.drawable.ic_seat_heat_0, R.string.hero_seat_left) { CarBridge.stepSeatHeat(true) }
+    internal val seatR = Heat(R.drawable.ic_seat_heat_0, R.string.hero_seat_right) { CarBridge.stepSeatHeat(false) }
 
     private fun arrow(sign: String, name: Int, color: Int, by: Int) = Better.text(a, sign, 50f, color).apply {
         gravity = Gravity.CENTER; isClickable = true; isFocusable = true
@@ -140,7 +144,7 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
         gravity = Gravity.CENTER_VERTICAL
         background = Better.shape(a, Better.PILL, 22)
         setPadding(k.dp(8), k.dp(8), k.dp(8), k.dp(8))
-        addView(wheel.view, k.lp(k.dp(72), -1)); addView(seatL.view, k.lp(k.dp(80), -1, l = 8))
+        addView(flow, k.lp(k.dp(72), -1)); addView(seatL.view, k.lp(k.dp(80), -1, l = 8))
         addView(cooler, k.lp(k.dp(80), -1, l = 8)); addView(climate, k.lp(k.dp(140), -1)); addView(warmer, k.lp(k.dp(80), -1))
         addView(seatR.view, k.lp(k.dp(80), -1, l = 8)); addView(recirc, k.lp(k.dp(72), -1, l = 8))
     }
@@ -168,9 +172,12 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
             val level = (read ?: 0).coerceIn(0, 3)
             seat.paint(level, SEATS[level])
         }
-        wheel.view.visibility = if (CarBridge.wheelShown(a)) View.VISIBLE else View.GONE
-        wheel.paint(if (s.wheelHeat == 1) 1 else 0)
         val on = s.hvacOn == true
+        val parts = VehicleState.flowParts(s.fanDirection)
+        flowIcon.setImageResource(FLOWS.getOrNull(s.fanDirection ?: -1) ?: R.drawable.ic_flow_face_feet)
+        flowIcon.alpha = if (on) 1f else .45f
+        flow.contentDescription = a.getString(R.string.cl_airflow) + ": " +
+            (parts?.let { p -> listOf(R.string.cl_face, R.string.cl_feet, R.string.cl_windshield).filterIndexed { i, _ -> p[i] }.joinToString(" + ") { a.getString(it) } } ?: "—")
         temperature.text = if (s.hvacOn == false) a.getString(R.string.sc_off) else VehicleState.tempLabel(s.driverTemp)
         temperature.alpha = if (s.hvacOn == false) .7f else 1f
         val tone = AirTone.of(AirTone.setPoint(s.driverTemp), s.outsideTemp, s.acOn, airTone).also { airTone = it }
@@ -184,7 +191,11 @@ internal class BetterBottomBar(private val a: AppCompatActivity, private val act
         recircIcon.setColorFilter(if (inner) 0xFFFFFFFF.toInt() else Better.TEXT)
     }
 
-    private companion object {
-        val SEATS = listOf(R.drawable.ic_seat_heat_0, R.drawable.ic_seat_heat_1, R.drawable.ic_seat_heat_2, R.drawable.ic_seat_heat_3)
+    internal companion object {
+        /** Feet, then face, then windscreen, then feet again; from several outlets together, the feet. */
+        fun nextFlow(now: Int?) = when (now) { 2 -> 0; 0 -> 4; else -> 2 }
+        /** The picture of each air direction, 0 to 6 ([VehicleState.flowParts]). */
+        private val FLOWS = listOf(R.drawable.ic_flow_face, R.drawable.ic_flow_face_feet, R.drawable.ic_flow_feet, R.drawable.ic_flow_feet_screen, R.drawable.ic_flow_screen, R.drawable.ic_flow_all, R.drawable.ic_flow_face_screen)
+        private val SEATS = listOf(R.drawable.ic_seat_heat_0, R.drawable.ic_seat_heat_1, R.drawable.ic_seat_heat_2, R.drawable.ic_seat_heat_3)
     }
 }

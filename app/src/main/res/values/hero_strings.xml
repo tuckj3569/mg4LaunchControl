@@ -90,6 +90,7 @@
     <string name="hero_tab_chrono" translatable="false">Chrono</string>
     <string name="hero_tyres_only" translatable="false">Tyres</string>
     <string name="hero_dash_front" translatable="false">Front</string>
+    <string name="hero_dash_wheel" translatable="false">Wheel</string>
     <string name="hero_left" translatable="false">Left</string>
     <string name="hero_right" translatable="false">Right</string>
     <string name="hero_seat_left" translatable="false">Left seat heating</string>

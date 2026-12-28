@@ -228,13 +228,16 @@ class PowerGaugeTextTest {
 
         /** [gauge] on the Tyres tab, first of [all]; null: none there. */
         fun choose(prefs: Prefs, gauge: Gauge?, all: List<Gauge> = listOfNotNull(gauge)) = GaugeSet(prefs).run {
-            prefs.raw.edit().putInt("better_widget", 1).commit(); gauges = all; places = setOfNotNull(GaugePlace.TYRES.takeIf { gauge != null }); if (gauge != null) spot(GaugePlace.TYRES).now = gauge
+            gauges = all; places = setOfNotNull(GaugePlace.TYRES.takeIf { gauge != null }); if (gauge != null) spot(GaugePlace.TYRES).now = gauge
         }
 
         /** The gauges of the Tyres tab. */
         fun gauges(root: android.view.View): SimpleDrivingPage? {
+            // The home opens on the music: its gauge first
+            val page = ClimatePageBench.all(root).filterIsInstance<SimpleDrivingPage>().singleOrNull()
+            generateSequence(page?.context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<MainActivity>().firstOrNull()?.host?.widget?.show(1, animate = false)
             repeat(3) { ClimatePageBench.layout(root) }
-            return ClimatePageBench.all(root).filterIsInstance<SimpleDrivingPage>().singleOrNull()
+            return page
         }
 
         fun sample(kw: Float?) = ClusterSnapshot(powerKw = kw, energy = app.mg4dash.energy.DriveEnergy.demo(9_800L, app.mg4dash.ui.DriftGaugeMath::demoKw).let { e -> if (kw == null) e.copy(nowPer100 = null) else e.copy(nowPer100 = if (kw < 0f) -12.4f else 28.6f) }, battery12V = 13.4f, socPercent = 76f, rangeKm = 284, tripAvgPer100 = 15.6f,

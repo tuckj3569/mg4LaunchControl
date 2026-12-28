@@ -127,7 +127,7 @@ class BetterLauncherTest {
     }
 
     @Test fun `the bar's heating is the car's, and gone when the car lacks it or it is hidden`() = home { _, h ->
-        assertEquals(2, h.bottom.seatL.level); assertEquals(0, h.bottom.seatR.level); assertEquals(1, h.bottom.wheel.level)
+        assertEquals(2, h.bottom.seatL.level); assertEquals(0, h.bottom.seatR.level);
         assertEquals(View.VISIBLE, h.bottom.seatL.view.visibility)
         prefs.raw.edit().putInt("heated_seats", 2).commit()
         h.bottom.render(CarBridge.state.value)
@@ -174,9 +174,30 @@ class BetterLauncherTest {
         assertEquals(1, h.drive.tab); assertEquals(BetterPane.CAR, h.pane)
     }
 
-    @Test fun `the swipe's page is kept`() {
+    @Test fun `the home opens on the music, whatever was left there, and keeps the gauge only while it is made again`() {
         home { _, h -> assertEquals(0, h.widget.mode); h.widget.show(1) }
-        home { _, h -> assertEquals(1, h.widget.mode) }
+        home { _, h -> assertEquals(0, h.widget.mode) }
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            c.get().host!!.widget.show(1); c.recreate(); pass(100)
+            assertEquals("a new theme", 1, c.get().host!!.widget.mode)
+            c.pause().stop(); pass(60_000); c.start().resume(); pass(100)
+            assertEquals("back from an app", 1, c.get().host!!.widget.mode)
+            c.pause().stop(); pass(700_000); c.start().resume(); pass(100)
+            assertEquals("another drive", 0, c.get().host!!.widget.mode)
+        } finally { c.pause().stop().destroy() }
+    }
+
+    @Test fun `the bar's air goes from feet to face to windscreen, the heated wheel is on the climate`() = home { a, h ->
+        CarBridge.setFanDirection(2)
+        val seen = List(4) { h.bottom.flow.performClick(); CarBridge.state.value.fanDirection }
+        assertEquals(listOf(0, 4, 2, 0), seen)
+        CarBridge.setFanDirection(5); h.bottom.flow.performClick()
+        assertEquals("from all of them, the feet", 2, CarBridge.state.value.fanDirection)
+        h.climate(true); settle(a)
+        assertEquals(HeroClimatePanel.Lit.ON, h.climate.wheel.lit)
+        h.climate.wheel.view.performClick(); pass(100)
+        assertEquals(0, CarBridge.state.value.wheelHeat); assertEquals(HeroClimatePanel.Lit.OFF, h.climate.wheel.lit)
     }
 
     @Test fun `the whole car stays in its room at home and beside the charge`() {

@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
         host = built
         setContentView(built.view)
         GaugePopup.attach(this)
+        // Made again (theme, profile): the widget stays as it was
+        savedInstanceState?.let { built.widget.show(it.getInt(WIDGET), animate = false) }
         built.start()
         openAsked(intent, savedInstanceState == null)
         // The seats and the wheel are known once the car answers, or changed in the settings
@@ -200,6 +202,11 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
         handler.removeCallbacksAndMessages(null)
     }
 
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        host?.let { out.putInt(WIDGET, it.widget.mode) }
+    }
+
     override fun onStop() {
         if (!closedForMaintenance) GaugePopup.on(this)?.close()
         super.onStop()
@@ -285,4 +292,6 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
             }, 1500)
         } catch (e: Exception) { Log.w("Boot", "SAIC launcher not opened: ${e.message}") }
     }
+
+    private companion object { const val WIDGET = "right_widget" }
 }

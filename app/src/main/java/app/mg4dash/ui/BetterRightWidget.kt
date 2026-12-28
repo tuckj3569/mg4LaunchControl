@@ -17,7 +17,7 @@ import app.mg4dash.system.Prefs
 
 /**
  * Right of the car: what is playing, or a live gauge. A swipe up or down goes from one to the other; a swipe across changes the track, or
- * the gauge.
+ * the gauge. It always opens on what is playing.
  */
 internal class BetterRightWidget(private val a: AppCompatActivity, private val openSources: () -> Unit) {
     private val k = Kit(a)
@@ -67,7 +67,7 @@ internal class BetterRightWidget(private val a: AppCompatActivity, private val o
 
     private val dots = List(2) { View(a) }
 
-    internal var mode = prefs.raw.getInt(KEY, 0).coerceIn(0, 1)
+    internal var mode = 0
         private set
     private var shown = false
 
@@ -89,7 +89,7 @@ internal class BetterRightWidget(private val a: AppCompatActivity, private val o
     init { paint(false) }
 
     fun show(to: Int, animate: Boolean = true) {
-        if (to != mode) { mode = to; prefs.raw.edit().putInt(KEY, to).apply() }
+        mode = to
         paint(animate)
     }
 
@@ -143,6 +143,4 @@ internal class BetterRightWidget(private val a: AppCompatActivity, private val o
             }
         }
     }
-
-    private companion object { const val KEY = "better_widget" }
 }

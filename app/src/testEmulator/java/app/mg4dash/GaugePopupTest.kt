@@ -84,11 +84,12 @@ class GaugePopupTest {
             val prefs = Prefs(RuntimeEnvironment.getApplication())
             prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putInt("home_style", 1).putInt("bar_side", 1).putInt("vehicle_layout", if (classic) 2 else 1)
                 .putInt("theme_style", if (light) 1 else 2).putInt("theme_mode", if (light) 2 else 1).commit()
-            if (held != null) prefs.raw.edit().putInt("better_widget", 1).commit(); before(GaugeSet(prefs))
+            before(GaugeSet(prefs))
             val on = if (held == null) SettingsActivity::class.java else MainActivity::class.java
             val c = Robolectric.buildActivity(on, android.content.Intent(RuntimeEnvironment.getApplication(), on)).setup().visible()
             try {
                 val w = Open(c)
+                (c.get() as? MainActivity)?.host?.widget?.show(1, animate = false)
                 // Built again as Android does it, said to the page
                 Themes.recreateForTest = { w.rebuilt++; it.window.decorView.post { org.robolectric.util.ReflectionHelpers.setField(android.app.Activity::class.java, it, "mChangingConfigurations", true); c.recreate() } }
                 w.lay(); if (held == null) GaugePopup.open(w.a) else GaugePopup.colours(w.a, held); w.lay()

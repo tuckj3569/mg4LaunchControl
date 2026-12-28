@@ -36,8 +36,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The climate over the launcher: the MG4 dashboard over the whole 1920 × 720 screen ([backdrop]) with the air from its outlets, and
- * [view], the controls: modes top left, fan top right, options and defrost bottom left, outlets bottom right. The temperature, the heated
- * seats and wheel and the recirculation are on the bar under it ([BetterBottomBar]).
+ * [view], the controls: modes top left, fan top right, options, defrost and heated wheel bottom left, outlets bottom right. The
+ * temperature, the heated seats and the recirculation are on the bar under it ([BetterBottomBar]).
  */
 internal class HeroClimatePanel(
     private val a: AppCompatActivity,
@@ -274,13 +274,14 @@ internal class HeroClimatePanel(
         addView(fanAuto, k.lp(-2, k.dp(56)))
     }.also { MinText.exempt(it) }
 
-    // ── Bottom-Left: options, the two defrosts; Bottom-Right: Outlets (Face · Feet · Screen, together or not) ──
+    // ── Bottom-Left: options, the two defrosts, the heated wheel; Bottom-Right: Outlets (Face · Feet · Screen, together or not) ──
 
     internal val zFace = Tile(R.drawable.ic_flow_face, a.getString(R.string.hero_dash_face), a.getString(R.string.cl_face)) { toggleFlow(0) }
     internal val zFeet = Tile(R.drawable.ic_flow_feet, a.getString(R.string.hero_dash_feet), a.getString(R.string.cl_feet)) { toggleFlow(1) }
     internal val zScreen = Tile(R.drawable.ic_flow_screen, a.getString(R.string.hero_dash_screen), a.getString(R.string.cl_windshield)) { toggleFlow(2) }
     internal val defFront = Tile(R.drawable.ic_defrost_windscreen, a.getString(R.string.hero_dash_front), a.getString(R.string.cl_def_front)) { CarBridge.toggleDefrostFront() }
     internal val defRear = Tile(R.drawable.ic_sc_defrost, a.getString(R.string.hero_dash_rear), a.getString(R.string.cl_def_rear)) { CarBridge.toggleDefrostRear() }
+    internal val wheel = Tile(R.drawable.ic_wheel_heat, a.getString(R.string.hero_dash_wheel), a.getString(R.string.hero_wheel_heat)) { CarBridge.toggleWheelHeat() }
 
     private fun cluster(vararg tiles: View) = k.row().apply {
         background = roundedBg(capsuleBg, tileOffStroke, 20f)
@@ -288,7 +289,7 @@ internal class HeroClimatePanel(
         setPadding(k.dp(3), k.dp(7), k.dp(3), k.dp(7))
         for (tile in tiles) addView(tile, k.lp(k.dp(TILE_W), k.dp(TILE_H), l = 4, r = 4))
     }.also { MinText.exempt(it) }
-    private val bottomLeftCluster = cluster(bOptions, defFront.view, defRear.view)
+    private val bottomLeftCluster = cluster(bOptions, defFront.view, defRear.view, wheel.view)
     private val bottomRightCluster = cluster(zFace.view, zFeet.view, zScreen.view)
     /** The dashboard behind the whole page, the sidebar included: put under the page itself, not in its room. */
     internal val backdrop: FrameLayout = object : FrameLayout(a) {
@@ -404,7 +405,10 @@ internal class HeroClimatePanel(
         paintModePill(fanAuto, autoOn)
 
         wheelGlow.mirrorRhd = rhd
-        wheelGlow.on = CarBridge.wheelShown(a) && s.wheelHeat == 1
+        val heated = CarBridge.wheelShown(a)
+        wheelGlow.on = heated && s.wheelHeat == 1
+        wheel.view.visibility = if (heated) View.VISIBLE else View.GONE
+        wheel.paint(if (s.wheelHeat == 1) Lit.ON else Lit.OFF, activeAmber)
 
         // Outlets: those the car says are open, in AUTO too; face and feet when it does not say
         val parts = VehicleState.flowParts(s.fanDirection) ?: booleanArrayOf(on, on, false)

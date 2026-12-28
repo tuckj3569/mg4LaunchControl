@@ -235,12 +235,15 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
     // ── The car, read while the launcher is on the screen ──
 
     private var started = false
+    private var leftAt = 0L
 
     fun start() {
         a.lifecycleScope.launch {
             a.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
                     started = true
+                    // Another drive, or long after: the music again
+                    if (leftAt != 0L && android.os.SystemClock.elapsedRealtime() - leftAt > LONG_AWAY_MS) widget.show(0, animate = false)
                     widget.shown(pane != BetterPane.MEDIA && !climateOpen); drive.shown(pane == BetterPane.CAR)
                     top.refreshProfile()
                     launch(Dispatchers.IO) { ChargeLimit.follow(a) }
@@ -258,7 +261,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                     launch { motion() }
                     while (true) { around(); delay(POLL_MS) }
                 } finally {
-                    started = false
+                    started = false; leftAt = android.os.SystemClock.elapsedRealtime()
                     widget.shown(false); drive.shown(false)
                 }
             }
@@ -356,5 +359,9 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         drive.tyre(i, pressure, temp, condition)
     }
 
-    private companion object { const val POLL_MS = 750L }
+    private companion object {
+        const val POLL_MS = 750L
+        /** Off the screen for longer than this, the widget is back on the music. */
+        const val LONG_AWAY_MS = 600_000L
+    }
 }
