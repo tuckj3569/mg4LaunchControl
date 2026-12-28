@@ -79,6 +79,18 @@ class Car3dTest {
         assertTrue("$triangles triangles", triangles in 50_000..100_000)
     }
 
+    @Test fun `the bar on the lower spoiler shines with the lights, brighter braking, and its running light stays on then`() {
+        fun lit(use: Car3dModel.Use, lights: Boolean, brake: Boolean) =
+            Car3dScene.lit(use, "", app.mg4dash.showroom.Car3dShot(100f, 100f, Car3dCamera.of(true, 0f, 0f, 100f), headlights = lights, braking = brake))
+        val bar = Car3dModel.Use.TAIL; val stop = Car3dModel.Use.BRAKE
+        assertEquals(null, lit(bar, false, false)); assertEquals(null, lit(stop, false, false))
+        assertTrue(lit(bar, true, false) != null); assertEquals(null, lit(stop, true, false))
+        assertTrue(lit(bar, true, true) != null); assertTrue(lit(stop, true, true)!!.sum() > lit(bar, true, true)!!.sum())
+        assertEquals("lights off, only the brake", null, lit(bar, false, true)); assertTrue(lit(stop, false, true) != null)
+        // The bar is the car's own: there with the upper spoiler or without
+        for (n in listOf("tail_lights", "brake_lights")) assertEquals(null, Car3dModel.get(ctx).parts.first { it.name == n }.only)
+    }
+
     // ── Where it is seen from ──
 
     @Test fun `it stands on its floor, in both views`() {

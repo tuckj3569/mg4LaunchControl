@@ -254,11 +254,15 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         // The lamps lit, on the still ones; then the covers over them
         lamp.use()
         lamp.set("uUnit", model.unit); lamp.set("uEye", eye[0], eye[1], eye[2]); lamp.set("uFlow", -1f); lamp.set("uShare", 1f)
+        // The brake light lies a millimetre over the running light: always in front of it, however coarse the depth
+        GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
         parts(car, lamp, sight, places) { use, part ->
             val c = if (use.light) lit(use, part.name, s) else null
             if (c != null) lamp.set("uGlow", c[0], c[1], c[2])
+            over(use)
             c != null
         }
+        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDepthMask(false)
         body.use()
@@ -274,13 +278,15 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         }
         // The lamps at the back shine through theirs, the brakes most of all
         GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
-        lamp.use()
+        lamp.use(); GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
         parts(car, lamp, sight, places) { use, part ->
             val share = THROUGH[part.name]
+            over(use)
             val c = if (share != null && use.light) lit(use, part.name, s) else null
             if (c != null) { lamp.set("uGlow", c[0], c[1], c[2]); lamp.set("uShare", share!! * bodyAlpha) }
             c != null
         }
+        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
         halos(s, sight, eye, places)
         s.cabin?.let { cabin(it, s, sight, bodyAlpha) }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDisable(GLES20.GL_BLEND)
@@ -410,15 +416,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
 
     // ── The lights ──
 
-    /** A lamp's colour as it is lit, null while it is not. */
-    private fun lit(use: Car3dModel.Use, part: String, s: Car3dShot): FloatArray? = when (use) {
-        Car3dModel.Use.DAYTIME -> if (s.headlights) WHITE else SOFT_WHITE
-        Car3dModel.Use.HEADLIGHT -> WARM_WHITE.takeIf { s.headlights }
-        Car3dModel.Use.TAIL -> RED.takeIf { s.headlights && !s.braking }
-        Car3dModel.Use.BRAKE -> BRIGHT_RED.takeIf { s.braking }
-        Car3dModel.Use.INDICATOR -> AMBER.takeIf { if (part.endsWith("left")) s.left else s.right }
-        else -> null
-    }
+    /** The brake light in front of the running light under it, by the same in each pass. */
+    private fun over(use: Car3dModel.Use) = if (use == Car3dModel.Use.BRAKE) GLES20.glPolygonOffset(-1f, -4f) else GLES20.glPolygonOffset(0f, 0f)
 
     /** The halos of the lamps lit, seen from their own end of the car only. */
     private fun halos(s: Car3dShot, sight: FloatArray, eye: FloatArray, places: List<FloatArray>) {
@@ -431,6 +430,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         model.parts.forEachIndexed { i, p ->
             if (p.glows.isEmpty() || p.only != null && p.only !in shown) return@forEachIndexed
             val use = p.draws.first { it.use.light }.use
+            // Braking, the brake light's halo is over the same bar
+            if (use == Car3dModel.Use.TAIL && s.braking) return@forEachIndexed
             val c = lit(use, p.name, s) ?: return@forEachIndexed
             val (strength, size) = HALOS.getValue(use)
             for (g in p.glows) {
@@ -600,6 +601,16 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         private val GREEN = floatArrayOf(.14f, 1f, .42f)
         private val COLD = floatArrayOf(.12f, .55f, 1f)
         private val PINK = floatArrayOf(.95f, .20f, .62f)
+
+    /** A lamp's colour as it is lit, null while it is not. The rear bar's running light stays on under the brake's. */
+    internal fun lit(use: Car3dModel.Use, part: String, s: Car3dShot): FloatArray? = when (use) {
+        Car3dModel.Use.DAYTIME -> if (s.headlights) WHITE else SOFT_WHITE
+        Car3dModel.Use.HEADLIGHT -> WARM_WHITE.takeIf { s.headlights }
+        Car3dModel.Use.TAIL -> RED.takeIf { s.headlights }
+        Car3dModel.Use.BRAKE -> BRIGHT_RED.takeIf { s.braking }
+        Car3dModel.Use.INDICATOR -> AMBER.takeIf { if (part.endsWith("left")) s.left else s.right }
+        else -> null
+    }
 
         private val WHITE = floatArrayOf(.96f, .98f, 1f)
         private val SOFT_WHITE = floatArrayOf(.80f, .86f, .92f)
