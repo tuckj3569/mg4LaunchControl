@@ -89,4 +89,18 @@
     <string name="hero_chrono" translatable="false">Chrono</string>
     <string name="hero_tab_chrono" translatable="false">Chrono</string>
     <string name="hero_tyres_only" translatable="false">Tyres</string>
+    <string name="hero_dash_front" translatable="false">Front</string>
+    <string name="hero_left" translatable="false">Left</string>
+    <string name="hero_right" translatable="false">Right</string>
+    <string name="hero_seat_left" translatable="false">Left seat heating</string>
+    <string name="hero_seat_right" translatable="false">Right seat heating</string>
+    <string name="hero_wheel_heat" translatable="false">Steering wheel heating</string>
+    <string name="hero_climate_options" translatable="false">Climate options</string>
+    <string name="hero_fan_down" translatable="false">Fan slower</string>
+    <string name="hero_fan_up" translatable="false">Fan faster</string>
+    <string name="hero_temp_down" translatable="false">Cooler</string>
+    <string name="hero_temp_up" translatable="false">Warmer</string>
+    <string name="hero_intake_fresh" translatable="false">Fresh air</string>
+    <string name="hero_intake_inner" translatable="false">Recirc</string>
+    <string name="hero_intake_auto" translatable="false">Auto air</string>
 </resources>

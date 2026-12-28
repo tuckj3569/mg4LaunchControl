@@ -45,6 +45,17 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
 
     private val main = Handler(Looper.getMainLooper())
     private var drawer: Car3dDrawer? = null
+    private var engineSurface: Surface? = null
+    private val useEngine get() = !onTop
+
+    /** Dynamic X-ray morph target (0f = solid paint, 1f = glowing X-ray battery/motor). */
+    var xrayMode: Boolean = xray
+        set(v) {
+            if (field == v) return
+            field = v
+            wake()
+        }
+    private var xrayMix: Float = if (xray) 1f else 0f
 
     init {
         // Behind the window for MG4 Hero: everything of the page is drawn over the car, and the surface needs no transparency
@@ -317,7 +328,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     private val tick = Choreographer.FrameCallback { ns -> frame(ns / 1_000_000) }
 
     private fun wake() {
-        if (ticking || drawer == null) return
+        if (ticking || (drawer == null && engineSurface == null)) return
         ticking = true; last = 0L
         Choreographer.getInstance().postFrameCallback(tick)
     }
@@ -326,10 +337,13 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
 
     private fun frame(now: Long) {
         ticking = false
-        val d = drawer ?: return
+        val d = drawer
+        val hasEngine = engineSurface != null
+        if (d == null && !hasEngine) return
         val c = camera ?: return
-        // Every other refresh while driving (30 a second); each one only while the car is being turned
-        val moving = goal?.let { !c.near(it) } == true || yawVel != 0f || pitchVel != 0f
+        // Full 60 fps during camera sweeps, orbits, flings, or X-ray morphs; 30 fps for steady cruising
+        val xrayTarget = if (xrayMode) 1f else 0f
+        val moving = goal?.let { !c.near(it) } == true || yawVel != 0f || pitchVel != 0f || abs(xrayMix - xrayTarget) > 1e-3f
         val again = Choreographer.getInstance()
         if (!moving && skip) { skip = false; ticking = true; again.postFrameCallback(tick); return }
         skip = true
@@ -337,7 +351,8 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         last = now
         val busy = advance(dt)
         currentCamera?.let { onCamera?.invoke(it) }
-        d.draw(shot(SystemClock.uptimeMillis()))
+        val s = shot(SystemClock.uptimeMillis())
+        if (hasEngine) Car3dEngine.draw(s) else d?.draw(s)
         main.removeCallbacks(edge)
         if (busy) { ticking = true; again.postFrameCallback(tick) }
         else {
@@ -418,7 +433,12 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
             if (power != 0f) phase = (phase + dt * (.5f + abs(power))) % 1f
             if (plug?.flowing == true) phase = (phase + dt * .4f) % 1f
         }
-        if (xray && (plug?.flowing == true || drive != 0f || heat)) {
+        val xrayTarget = if (xrayMode) 1f else 0f
+        if (xrayMix != xrayTarget) {
+            xrayMix += (xrayTarget - xrayMix) * (1 - exp(-dt * 9f))
+            if (abs(xrayMix - xrayTarget) < 5e-3f) xrayMix = xrayTarget else busy = true
+        }
+        if (xrayMix > .01f && (plug?.flowing == true || drive != 0f || heat)) {
             run = (run + dt * if (plug?.flowing == true) CHARGE_MPS else .3f + abs(drive)) % Car3dScene.RUN_PERIOD
             busy = true
         }
@@ -432,8 +452,9 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         val left = hazard || lit && signal != CarMotion.Signal.RIGHT
         val right = hazard || lit && signal != CarMotion.Signal.LEFT
         val connected = plug?.takeIf { it.connected == true }
+        val showXray = xrayMix > .01f
         val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
-            left, right, soc, if (connected == null || xray) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, if (xray) SHELL else look.paint)
+            left, right, soc, if (connected == null || showXray) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, if (showXray) SHELL else look.paint)
         val liveCabin = cabin?.let { c ->
             Car3dShot.Cabin(c.warm, c.power, cabinPhase, c.face, c.feet, c.screen, c.defrostFront, c.defrostRear, c.seatL, c.seatR, c.wheelHeat, c.rhd)
         }
@@ -442,8 +463,9 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
             Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
             connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },
             backdrop, fx, liveCabin, coat,
-            if (!xray) null else Car3dShot.Xray(charge, limit, heat, if (connected?.flowing != true) 0 else if (connected.mode == PlugMode.V2L) -1 else 1, fast,
+            if (!showXray) null else Car3dShot.Xray(charge, limit, heat, if (connected?.flowing != true) 0 else if (connected.mode == PlugMode.V2L) -1 else 1, fast,
                 if (connected?.flowing == true) 0f else drive, run),
+            xrayMix,
             doors.clone(), steer)
     }
 
@@ -453,6 +475,18 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
 
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hgt: Int) {
         if (failed) return
+        if (useEngine) {
+            val surf = h.surface
+            engineSurface = surf
+            Car3dEngine.attach(
+                context.applicationContext, surf, w, hgt,
+                first = { main.post { if (engineSurface === surf) showing = true } },
+                plain = { main.post { if (engineSurface === surf) sized(TWICE) } },
+                broken = { e -> main.post { if (engineSurface === surf) { Log.w(TAG, "engine fallback: $e"); giveUp() } } },
+            )
+            wake()
+            return
+        }
         val d = drawer ?: newDrawer().also { drawer = it }
         d.surface(h.surface, w, hgt)
         wake()
@@ -489,6 +523,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     private fun drop() {
         showing = false
         ticking = false; Choreographer.getInstance().removeFrameCallback(tick); main.removeCallbacks(edge)
+        engineSurface?.let { Car3dEngine.detach(it); engineSurface = null }
         drawer?.close(); drawer = null
     }
 
@@ -591,8 +626,6 @@ internal class Car3dDrawer(private val context: Context, private val opaque: Boo
         // As large as the surface really is now: for a moment after a change of size, still what it was
         val realW = sizeOf(EGL14.EGL_WIDTH, w); val realH = sizeOf(EGL14.EGL_HEIGHT, h)
         s.draw(shot, realW, realH)
-        val measured = drawn > 2 && drawn % MEASURE_EVERY == 0
-        if (measured) { GLES20.glFinish(); measure((SystemClock.elapsedRealtimeNanos() - start) / 1e6f) }
         if (!EGL14.eglSwapBuffers(display, out)) {
             // The graphics went (another app's crash, the head unit asleep): made again at once, a car standing still draws nothing more
             val why = EGL14.eglGetError()

@@ -87,7 +87,7 @@ class HeroKeeperPanel(private val a: AppCompatActivity) {
     private fun buildClimate() {
         val stepper = kit.row()
         stepper.addView(HeroGlass.chip(kit, a, "−", 44f) { step(-.5f) }, kit.lp(kit.dp(104), -1))
-        stepper.addView(temp.apply { setOnClickListener { a.startActivity(Intent(a, ClimateActivity::class.java)) } }, kit.lp(0, -2, 1f))
+        stepper.addView(temp.apply { setOnClickListener { a.startActivity(ClimateActivity.open(a)) } }, kit.lp(0, -2, 1f))
         stepper.addView(HeroGlass.chip(kit, a, "+", 44f) { step(.5f) }, kit.lp(kit.dp(104), -1))
         climate.addView(stepper, kit.lp(-1, 0, 1.2f))
         climate.addView(row(power, ac, auto, defrost), kit.lp(-1, 0, .8f, t = 10))

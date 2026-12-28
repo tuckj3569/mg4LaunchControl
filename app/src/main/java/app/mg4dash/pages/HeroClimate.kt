@@ -60,7 +60,7 @@ internal class HeroClimate(
     private val k = Kit(a)
     private val prefs = Prefs(a)
     internal val keeper = HeroKeeperPanel(a)
-    internal val topBar = HeroTopBar(a, HeroTopBar.Tab.CLIMATE)
+    internal val topBar = HeroTopBar(a, HeroTopBar.Tab.KEEPER)
 
     private var rhd = look.rhd ?: (CarProps.rightHandDrive() ?: prefs.raw.getBoolean("rhd_cached", false))
     private var airTone: AirTone? = null

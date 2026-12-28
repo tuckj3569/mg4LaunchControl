@@ -107,8 +107,11 @@ class HeroVehicleTest {
                 assertNull(a.simpleView)
                 assertEquals(1, all(a.window.decorView, Car3dView::class.java).size)
                 assertEquals("the car over the whole page", 1920, hero.stage.width); assertEquals(720, hero.stage.height)
-                assertEquals(HeroBoard.CARD_W, hero.card.width); assertEquals(HeroBoard.CARD_H, hero.card.height)
-                assertTrue(hero.stage.car3d.currentCamera!!.cx > hero.card.right + 200)
+                val card = hero.vehicleHud.view.getChildAt(0)
+                assertTrue(card.isShown); assertFalse("the old card is off the page", hero.card.isAttachedToWindow)
+                assertEquals(HeroBoard.CARD_W, card.width); assertEquals(HeroBoard.CARD_H, card.height)
+                val right = IntArray(2).also(card::getLocationInWindow)[0] + card.width
+                assertTrue(hero.stage.car3d.currentCamera!!.cx > right + 200)
                 assertFalse(Themes.isLight(a)); assertTrue("the others keep theirs", Themes.isLight(ctx))
             }
         }
@@ -128,16 +131,40 @@ class HeroVehicleTest {
         val calls = mutableListOf<Boolean?>(); a.doorToggleForTest = { calls += it }
         val shut = listOf<Float?>(0f, 0f, 0f, 0f)
         hero.openings(1, shut, true, true)
-        assertEquals("Locked", hero.lock.said)
-        hero.lock.view.performClick()
-        assertTrue(calls.isEmpty()); assertEquals("Tap to unlock", hero.lock.said)
-        hero.openings(1, shut, true, true); assertEquals("read again meanwhile, still asked", "Tap to unlock", hero.lock.said)
-        hero.lock.view.performClick(); assertEquals(listOf<Boolean?>(true), calls)
-        // Left alone, the question goes
-        hero.lock.view.performClick(); pass(3_500); assertEquals("Locked", hero.lock.said)
-        assertEquals(1, calls.size)
-        hero.openings(1, shut, false, true); hero.lock.view.performClick()
-        assertEquals(listOf(true, false), calls)
+        val vehicle = hero.vehicleHud.lockPair; val keeper = hero.keeperHud.bLock
+        for ((button, said, ask) in listOf(
+            Triple(vehicle.first, vehicle.second, "Tap to unlock"),
+            Triple(keeper.view, keeper.titleTv, "Unlock?"),
+        )) {
+            calls.clear()
+            hero.openings(1, shut, true, true)
+            assertEquals("Locked", said.text.toString())
+            button.performClick()
+            assertTrue(calls.isEmpty()); assertEquals(ask, said.text.toString())
+            hero.openings(1, shut, true, true); assertEquals("read again meanwhile, still asked", ask, said.text.toString())
+            button.performClick(); assertEquals(listOf<Boolean?>(true), calls)
+            // Left alone, the question goes
+            button.performClick(); pass(3_500); assertEquals("Locked", said.text.toString())
+            assertEquals(1, calls.size)
+            // Unlocked meanwhile by the key: the question goes, and the next touch locks
+            button.performClick(); hero.openings(1, shut, false, true); assertEquals("Unlocked", said.text.toString())
+            button.performClick()
+            assertEquals(listOf(true, false), calls)
+        }
+    }
+
+    @Test fun `the new panels ask before venting and before freeing the plug`() = page { _, hero ->
+        val shut = listOf<Float?>(0f, 0f, 0f, 0f)
+        hero.openings(1, shut, true, true)
+        val (windows, said) = hero.vehicleHud.aidWindows; val keeper = hero.keeperHud.bVent
+        windows.performClick(); assertEquals("Tap to vent", said.text.toString())
+        keeper.view.performClick(); assertEquals("Vent?", keeper.titleTv.text.toString())
+        hero.openings(1, listOf(.5f, 0f, 0f, 0f), true, true)
+        assertEquals("Close", said.text.toString()); assertEquals("Close Win", keeper.titleTv.text.toString())
+        hero.openings(1, listOf(null, null, null, null), true, false); assertFalse(windows.isEnabled)
+        val (plug, plugSaid) = hero.vehicleHud.aidPlug
+        hero.gun(true); plug.performClick(); assertEquals("Tap to unlock", plugSaid.text.toString())
+        hero.gun(false); assertEquals("Plug unlocked", plugSaid.text.toString())
     }
 
     @Test fun `the windows ask before opening and not before closing, and are out of reach where the car has none`() = page { _, hero ->
@@ -166,11 +193,11 @@ class HeroVehicleTest {
         assertFalse("nothing read is not OK", "OK" in words())
     }
 
-    @Test fun `the lean Vehicle card has 4 tabs and Gauges opens the 3-panel Tyres-Chrono + 3D drift + Gauge cockpit`() = page { a, hero ->
-        assertEquals(4, hero.pages.size)
+    @Test fun `the lean Vehicle card gives way to the 3-panel Tyres-Chrono + 3D drift + Gauge cockpit, and comes back`() = page { a, hero ->
+        val card = hero.vehicleHud.view
         assertNotNull(a.gaugeHost)
         assertFalse(hero.gaugesOpen)
-        assertEquals(View.VISIBLE, hero.card.visibility)
+        assertEquals(View.VISIBLE, card.visibility)
         assertEquals(View.GONE, hero.gaugesLeftCard.visibility)
         assertEquals(View.GONE, hero.gaugesStage.visibility)
         assertFalse(hero.stage.driftMode)
@@ -178,7 +205,8 @@ class HeroVehicleTest {
         hero.showGaugesStage(true)
         assertTrue(hero.gaugesOpen)
         assertEquals("defaults to Tyres tab on left", 0, hero.gaugesLeftIndex)
-        assertEquals(View.GONE, hero.card.visibility)
+        pass(400)
+        assertEquals(View.GONE, card.visibility)
         assertEquals(View.VISIBLE, hero.gaugesLeftCard.visibility)
         assertEquals(View.VISIBLE, hero.gaugesStage.visibility)
         assertTrue(hero.stage.driftMode)
@@ -190,7 +218,8 @@ class HeroVehicleTest {
         hero.showGaugesStage(false)
         assertFalse(hero.gaugesOpen)
         assertFalse(hero.stage.driftMode)
-        assertEquals(View.VISIBLE, hero.card.visibility)
+        pass(400)
+        assertEquals(View.VISIBLE, card.visibility)
         assertEquals(View.GONE, hero.gaugesLeftCard.visibility)
         assertEquals(View.GONE, hero.gaugesStage.visibility)
     }

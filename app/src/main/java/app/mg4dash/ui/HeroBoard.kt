@@ -71,8 +71,9 @@ internal class HeroBoard(
     var opened: () -> Unit = {}
     /** The room left for the stage (3D car, Gauges, or widescreen dash), beside the card and over the bar. */
     val room = FrameLayout(a)
-    var leftSlot: FrameLayout? = null
-        private set
+    /** Optional fixed inset on left/right (px) when left/right cards are mounted as overlays inside [room]. */
+    var stageInsetLeft = 0
+    var stageInsetRight = 0
 
     /** The page [i], from the side the finger brings it from. */
     fun open(i: Int) {
@@ -116,22 +117,32 @@ internal class HeroBoard(
         card.addView(inside, FrameLayout.LayoutParams(-1, -1))
         body.gravity = Gravity.CENTER_VERTICAL
         if (altLeft != null) {
-            val slot = FrameLayout(a)
-            slot.addView(card, FrameLayout.LayoutParams(-1, -1))
-            slot.addView(altLeft, FrameLayout.LayoutParams(-1, -1))
-            leftSlot = slot
-            body.addView(slot, k.lp(k.dp(CARD_W), k.dp(CARD_H)))
+            // Overlay mode: room stays permanently full-width so switching pills causes zero layout passes or camera snaps.
+            room.addView(altLeft, FrameLayout.LayoutParams(k.dp(CARD_W), k.dp(CARD_H), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                leftMargin = k.dp(8)
+            })
+            rightPanel?.let { rp ->
+                room.addView(rp, FrameLayout.LayoutParams(k.dp(CARD_W), k.dp(CARD_H), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                    rightMargin = k.dp(8)
+                })
+            }
+            top?.let { t ->
+                room.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = k.dp(4) })
+            }
+            under.minimumHeight = k.dp(underDp)
+            room.addView(under, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+            body.addView(room, k.lp(0, -1, 1f))
         } else {
             body.addView(card, k.lp(k.dp(CARD_W), k.dp(CARD_H)))
-        }
-        top?.let { t ->
-            room.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = k.dp(4) })
-        }
-        under.minimumHeight = k.dp(underDp)
-        room.addView(under, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        body.addView(room, k.lp(0, -1, 1f, l = 8))
-        rightPanel?.let { rp ->
-            body.addView(rp, k.lp(k.dp(CARD_W), k.dp(CARD_H), l = 8))
+            top?.let { t ->
+                room.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = k.dp(4) })
+            }
+            under.minimumHeight = k.dp(underDp)
+            room.addView(under, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+            body.addView(room, k.lp(0, -1, 1f, l = 8))
+            rightPanel?.let { rp ->
+                body.addView(rp, k.lp(k.dp(CARD_W), k.dp(CARD_H), l = 8))
+            }
         }
         room.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (l != ol || t != ot || r != or || b != ob) room.post { aim() } }
         open(0)
@@ -142,10 +153,11 @@ internal class HeroBoard(
         val st = stage ?: return
         if (room.width <= 0 || st.height <= 0) return
         val at = IntArray(2).also(room::getLocationInWindow); val here = IntArray(2).also(st::getLocationInWindow)
-        val left = at[0] - here[0]
+        val left = (at[0] - here[0]) + stageInsetLeft
+        val usableW = (room.width - stageInsetLeft - stageInsetRight).coerceAtLeast(k.dp(240))
         val topRoom = if (top != null) (at[1] - here[1] + k.dp(HeroTopBar.HEIGHT_DP)).coerceAtLeast(0) else 0
         val bottom = at[1] - here[1] + room.height - k.dp(underDp)
-        st.place(left, room.width, st.height - bottom, animate, topRoom)
+        st.place(left, usableW, st.height - bottom, animate, topRoom)
     }
 
     companion object {

@@ -57,6 +57,13 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
             car3d.driftChase = v
             aim(true)
         }
+    /** Continuous 60 fps shader morph between solid paint (false) and glowing X-ray battery/motor (true). */
+    internal var xrayMode = false
+        set(v) {
+            if (field == v) return
+            field = v
+            car3d.xrayMode = v
+        }
     private var swept = false
     private var waited = false
     private val wait = Runnable { waited = true; choose() }

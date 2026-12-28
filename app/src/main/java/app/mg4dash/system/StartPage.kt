@@ -91,7 +91,7 @@ object StartPage {
                 over(app)
                 if (step == Step.OVER) { if (page != WheelPage.HOME) Log.i(TAG, "${page.name} not opened: home stays"); return }
                 Log.i(TAG, "car start: ${page.name}")
-                app.startActivity(Intent(app, page.screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                app.startActivity(page.intent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             }
         }, STEP_MS)
     }

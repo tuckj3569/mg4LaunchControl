@@ -80,6 +80,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         // MG4Dash Rescue's sign of life: once this screen is drawn, the code really loads
         app.mg4dash.system.Rescue.aliveAtFirstFrame(this)
         prefs = Prefs(this)
+        if (prefs.car3d) app.mg4dash.showroom.Car3dEngine.warmUp(this)
         // A chrono run cut short (MG4Dash killed): its drive mode and climate put back
         app.mg4dash.chrono.ChronoEngine.restorePending(this)
         // A voice memo cut short (power cut): made an .m4a and kept
@@ -801,7 +802,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, b.chipAc.textSize); typeface = b.chipAc.typeface
             setTextColor(b.chipAc.textColors); background = b.chipAc.background.constantState?.newDrawable()?.mutate()
             letterSpacing = b.chipAc.letterSpacing
-            setOnClickListener { startActivity(Intent(this@MainActivity, ClimateActivity::class.java)) }
+            setOnClickListener { startActivity(ClimateActivity.open(this@MainActivity)) }
             powerRow.addView(this, LinearLayout.LayoutParams(b.chipAc.layoutParams as LinearLayout.LayoutParams))
             val side = (10 * resources.displayMetrics.density).toInt(); setPadding(side, 0, side, 0)   // a long word never touches the edges
             climatePlus = this; Soft.button(this)
@@ -1281,7 +1282,7 @@ class MainActivity : AppCompatActivity(), app.mg4dash.ui.Tutorial.Places {
         val tempZone = b.temp.parent as LinearLayout
         tempZone.minimumHeight = b.tempDown.layoutParams.height
         listOf<View>(tempZone, b.temp, b.climInside, b.climOutside).forEach { v ->
-            v.setOnClickListener { startActivity(Intent(this, ClimateActivity::class.java)) }
+            v.setOnClickListener { startActivity(ClimateActivity.open(this)) }
             v.setOnLongClickListener { climateSettings(); true }
         }
         // The fan's icon and number below it too

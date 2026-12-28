@@ -22,7 +22,14 @@ enum class WheelPage(val title: Int, val screen: Class<*>) {
     ENERGY(R.string.dock_energy, EnergyActivity::class.java), CLIMATE(R.string.dock_climate, ClimateActivity::class.java),
     PHONE(R.string.dock_phone, PhoneActivity::class.java), SOUND(R.string.title_sound, SoundActivity::class.java),
     TRIPS(R.string.title_trips, TripsActivity::class.java), APPS(R.string.apps_all, AppsActivity::class.java),
-    SETTINGS(R.string.dock_settings, SettingsActivity::class.java)
+    SETTINGS(R.string.dock_settings, SettingsActivity::class.java);
+
+    /** What opens the page: with the 3D car, Vehicle and Climate are two views of one screen. */
+    fun intent(c: Context): Intent = when {
+        this == CLIMATE -> ClimateActivity.open(c)
+        this == VEHICLE && Prefs(c).car3d -> Intent(c, screen).putExtra(VehicleActivity.EXTRA_MODE, 0)
+        else -> Intent(c, screen)
+    }
 }
 
 /**
@@ -213,7 +220,7 @@ object WheelShortcuts {
             }
             target.startsWith("page/") -> {
                 val page = WheelPage.values().find { it.name == target.substringAfter('/') } ?: return
-                c.startActivity(Intent(c, page.screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                c.startActivity(page.intent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
             // A toggle: Android Auto in front goes back to MG4Dash's home (the app and its connection stay);
             // otherwise the bar's button through its invisible relay (a service has no activity to open it from)

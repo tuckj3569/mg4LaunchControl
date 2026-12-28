@@ -127,12 +127,12 @@ class VehicleActivity : PageActivity() {
         setIntent(intent)
         when {
             intent.hasExtra(EXTRA_MODE) -> {
-                val m = when (intent.getIntExtra(EXTRA_MODE, 0)) {
-                    1 -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
-                    2 -> app.mg4dash.ui.HeroTopBar.Tab.CLIMATE
-                    else -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
+                when (intent.getIntExtra(EXTRA_MODE, 0)) {
+                    1 -> hero?.showMode(app.mg4dash.ui.HeroTopBar.Tab.GAUGES)
+                    2 -> hero?.showClimateOverlay(true)
+                    3 -> hero?.showMode(app.mg4dash.ui.HeroTopBar.Tab.KEEPER)
+                    else -> hero?.showMode(app.mg4dash.ui.HeroTopBar.Tab.VEHICLE)
                 }
-                hero?.showMode(m)
             }
             intent.hasExtra(EXTRA_GAUGES) -> hero?.showGaugesStage(intent.getBooleanExtra(EXTRA_GAUGES, false))
         }
@@ -157,8 +157,9 @@ class VehicleActivity : PageActivity() {
 
     /** The 3D car and its card: the pages of the usual columns, without their frames, after its own. */
     private fun buildHero() {
+        app.mg4dash.showroom.Car3dEngine.warmUp(this)
         stateTiles()
-        val style = { StyleWindow.show(this, look) { hero?.stage?.repaint() } }
+        val style = { StyleWindow.show(this, look) { hero?.stage?.repaint(); hero?.refreshPaint() } }
         val scene = app.mg4dash.ui.HeroStage(this, kit, look, style)
         stage = scene.picture
         header.visibility = View.GONE
@@ -176,12 +177,12 @@ class VehicleActivity : PageActivity() {
             tiles.forEachIndexed { i, t -> t.view.gravity = android.view.Gravity.CENTER_VERTICAL; row.addView(t.view, kit.lp(0, -1, 1f, l = if (i > 0) 10 else 0)) }
             aids.addView(row, kit.lp(-1, 0, 1f, t = if (n > 0) 10 else 0))
         }
+        val reqMode = if (intent.hasExtra(EXTRA_MODE)) intent.getIntExtra(EXTRA_MODE, 0) else -1
+        val startClimate = reqMode == 2
         val initialMode = when {
-            intent.hasExtra(EXTRA_MODE) -> when (intent.getIntExtra(EXTRA_MODE, 0)) {
-                1 -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
-                2 -> app.mg4dash.ui.HeroTopBar.Tab.CLIMATE
-                else -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
-            }
+            reqMode == 1 -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
+            reqMode == 3 -> app.mg4dash.ui.HeroTopBar.Tab.KEEPER
+            reqMode == 0 -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
             intent.getBooleanExtra(EXTRA_GAUGES, false) -> app.mg4dash.ui.HeroTopBar.Tab.GAUGES
             else -> app.mg4dash.ui.HeroTopBar.Tab.VEHICLE
         }
@@ -192,6 +193,7 @@ class VehicleActivity : PageActivity() {
                 app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_sc_adas, R.string.hero_aids, aids, R.string.hero_tab_aids),
             ),
             initialMode = initialMode,
+            startOnClimate = startClimate,
         ).also { it.mount(body) }
         for (t in listOf(steering, brake, cruise, lane, aeb, tsr, udw, speed, charge)) t.view.background = app.mg4dash.ui.HeroGlass.tile(this, false)
     }

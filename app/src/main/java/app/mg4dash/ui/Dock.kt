@@ -304,7 +304,16 @@ object Dock {
         // on the right (right-hand drive), it stays on the left: the bar takes the full height
         // (the shortcuts menu hides the button: full height, as on the right)
         if (!rightSide(activity) && fogShown(activity)) bar.addView(android.view.View(activity), LinearLayout.LayoutParams(-1, kit.dp(BigDisplay.unscaled(sized, 68))))   // under MG's fog button: its pixels
-        val order = listOfNotNull(
+        val heroMode = Prefs(activity).car3d
+        val order = if (heroMode) {
+            listOf(
+                ITEMS.first { it.label == R.string.dock_settings },
+                ITEMS.first { it.label == R.string.dock_aa },
+                ITEMS.first { it.label == R.string.dock_climate },
+                ITEMS.first { it.label == R.string.dock_vehicle },
+                ITEMS.first { it.label == R.string.dock_home },
+            )
+        } else listOfNotNull(
             ITEMS.first { it.label == R.string.dock_settings },
             ITEMS.first { it.label == R.string.dock_aa },
             ITEMS.first { it.label == R.string.dock_phone },
@@ -319,6 +328,7 @@ object Dock {
                 setBackgroundResource(R.drawable.bg_dock_item); if (corner != null) round(this, corner); isSelected = selected
                 isClickable = true; isFocusable = true
                 contentDescription = activity.getString(item.label)   // an icon alone: its name for TalkBack (and the tests)
+                tag = item.page
             }
             val icon = ImageView(activity)
             val custom = if (item.label == R.string.dock_aa) customAa(activity) else null
@@ -354,13 +364,61 @@ object Dock {
             val prefs = app.mg4dash.system.Prefs(activity)
             if (item.label == R.string.dock_vehicle && !prefs.connectionIcons && prefs.homeStyle != 1 && (activity as? PageActivity)?.simple != true) wifiBadge(activity, cell, size)
             if (item.label == R.string.dock_vehicle) watchEsc(activity, cell, icon, selected)
-            if (!pageGestures(activity, cell, item, current)) {
+            if (heroMode && (item.page == Page.CLIMATE || item.page == Page.VEHICLE)) {
+                cell.setOnClickListener {
+                    val mode = if (item.page == Page.CLIMATE) 2 else 0
+                    val intent = Intent(activity, VehicleActivity::class.java)
+                        .putExtra(VehicleActivity.EXTRA_MODE, mode)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    activity.startActivity(intent)
+                    @Suppress("DEPRECATION")
+                    activity.overridePendingTransition(0, 0)
+                }
+            } else if (!pageGestures(activity, cell, item, current)) {
                 cell.setOnClickListener { open(activity, item, current) }
                 if (item.label == R.string.dock_home) cell.setOnLongClickListener { if (current != Page.APPS) activity.startActivity(Intent(activity, AppsActivity::class.java)); true }
-                // Long press: choice of app
-                if (item.label == R.string.dock_aa) aaGestures(activity, cell, { open(activity, item, current) }) { buildVertical(activity, bar, current) }
+                // Hero mode: combined Android Auto + Phone button (tap = AA when connected else Phone; hold = always pull up Phone)
+                if (item.label == R.string.dock_aa) {
+                    if (heroMode) {
+                        cell.setOnClickListener {
+                            Thread {
+                                val connected = try {
+                                    val s = app.mg4dash.system.Projection.session(activity)
+                                    s is app.mg4dash.system.Projection.Session.Read && s.target != null
+                                } catch (_: Throwable) { false }
+                                activity.runOnUiThread {
+                                    if (connected || customAa(activity) != null) open(activity, item, current)
+                                    else if (current != Page.PHONE) activity.startActivity(Intent(activity, app.mg4dash.pages.PhoneActivity::class.java))
+                                }
+                            }.start()
+                        }
+                        cell.setOnLongClickListener {
+                            cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                            if (current != Page.PHONE) activity.startActivity(Intent(activity, app.mg4dash.pages.PhoneActivity::class.java))
+                            true
+                        }
+                    } else {
+                        aaGestures(activity, cell, { open(activity, item, current) }) { buildVertical(activity, bar, current) }
+                    }
+                }
             }
             bar.addView(cell, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = kit.dp(4) })
+        }
+    }
+
+    /** Updates the vertical dock highlight in-place when switching between Cockpit (Vehicle/Gauges) and Climate pills. */
+    fun highlightHero(activity: Activity, climateActive: Boolean) {
+        val bar = activity.findViewById<LinearLayout>(R.id.dock) ?: return
+        val target = if (climateActive) Page.CLIMATE else Page.VEHICLE
+        for (i in 0 until bar.childCount) {
+            val cell = bar.getChildAt(i) as? android.widget.FrameLayout ?: continue
+            val page = cell.tag as? Page ?: continue
+            val sel = page == target
+            cell.isSelected = sel
+            val icon = (0 until cell.childCount).firstNotNullOfOrNull { cell.getChildAt(it) as? ImageView }
+            if (icon != null && page != null) {
+                icon.setColorFilter(Themes.color(activity, if (sel) R.color.bar_icon else R.color.bar_idle))
+            }
         }
     }
 
@@ -588,7 +646,7 @@ object Dock {
             Page.ENERGY -> EnergyActivity::class.java
             Page.PHONE -> app.mg4dash.pages.PhoneActivity::class.java
             Page.SETTINGS -> SettingsActivity::class.java
-            Page.APPS -> return
+            Page.APPS -> AppsActivity::class.java
         }
         // A screen under a page (the charge pages under Energy): its button goes back to the page itself (01/12/2026)
         val under = page == current && !target.isInstance(activity)

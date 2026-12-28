@@ -26,6 +26,8 @@ internal class Car3dShot(
     val backdrop: Backdrop? = null, val floorFx: FloorFx? = null, val cabin: Cabin? = null, val coat: Float = 0f,
     /** The Energy page's car: a shell of light round its battery, motor and cables. */
     val xray: Xray? = null,
+    /** Continuous morph 0f (solid paint) -> 1f (full glowing X-ray) inside one Car3dScene. */
+    val xrayMix: Float = if (xray != null) 1f else 0f,
     /** Each door, front left, front right, rear left, rear right: 0 closed to 1 open. */
     val doors: FloatArray = FloatArray(4),
     /** Front wheel steering angle: radians, positive turning left. */
@@ -186,12 +188,24 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
 
         val places = places(car, s)
         val x = s.xray; val within = inside
-        if (x != null && within != null) { xray(x, s, within, sight, eye, places); return }
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
+        val mix = if (x != null && within != null) s.xrayMix.coerceIn(0f, 1f) else 0f
+        if (mix >= .99f && x != null && within != null) { xray(x, s, within, sight, eye, places, 1f); return }
+        if (mix > .01f && x != null && within != null) {
+            // Smooth cross-dissolve: glowing internals + Fresnel shell underneath, solid body fading over them
+            xray(x, s, within, sight, eye, places, mix)
+        }
+        val bodyAlpha = 1f - mix
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL)
+        if (mix > .01f) {
+            GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+        } else {
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
         body.use()
         body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2])
-        body.set("uLens", 0f); body.set("uCoat", s.coat)
+        body.set("uLens", 0f); body.set("uCoat", s.coat); body.set("uAlpha", bodyAlpha)
         parts(car, body, sight, places) { use, _ ->
             when (use) {
                 Car3dModel.Use.PAINT -> tint(s.look.paint, s.look.metal, s.look.gloss)
@@ -214,6 +228,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDepthMask(false)
         body.use()
+        body.set("uAlpha", bodyAlpha)
         parts(car, body, sight, places) { use, _ ->
             when (use) {
                 Car3dModel.Use.FRONT_LENS -> { body.set("uTint", .002f, .002f, .003f, 1f); body.set("uLens", .16f) }
@@ -240,7 +255,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     // ── The X-ray car ──
 
     /** What is inside first, as solid things; then the shells over it, light added to light: whatever their order. */
-    private fun xray(x: Car3dShot.Xray, s: Car3dShot, within: Mesh, sight: FloatArray, eye: FloatArray, places: List<FloatArray>) {
+    private fun xray(x: Car3dShot.Xray, s: Car3dShot, within: Mesh, sight: FloatArray, eye: FloatArray, places: List<FloatArray>, mix: Float = 1f) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
         val insides = places(within, s)
@@ -269,7 +284,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         }
         // The brakes are the car's own
         body.use()
-        body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2]); body.set("uLens", 0f); body.set("uCoat", 0f); body.set("uTint", 0f, 0f, 0f, 0f)
+        body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2]); body.set("uLens", 0f); body.set("uCoat", 0f); body.set("uAlpha", 1f); body.set("uTint", 0f, 0f, 0f, 0f)
         parts(car, body, sight, places) { use, part -> use == Car3dModel.Use.PARTS && part.name.endsWith("_caliper") }
         s.cable?.let { cable(it, sight) }
         lamp.use()
@@ -286,8 +301,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         shell.set("uUnit", model.unit); shell.set("uEye", eye[0], eye[1], eye[2])
         parts(within, shell, sight, insides) { use, _ ->
             when (use) {
-                Car3dModel.Use.HOUSING -> { shell.set("uHue", .60f, .80f, 1f); shell.set("uRim", .015f, .30f) }
-                Car3dModel.Use.FRAME -> { shell.set("uHue", .55f, .92f, .97f); shell.set("uRim", .07f, .34f) }
+                Car3dModel.Use.HOUSING -> { shell.set("uHue", .60f * mix, .80f * mix, 1f * mix); shell.set("uRim", .015f, .30f) }
+                Car3dModel.Use.FRAME -> { shell.set("uHue", .55f * mix, .92f * mix, .97f * mix); shell.set("uRim", .07f, .34f) }
                 else -> return@parts false
             }
             true
@@ -295,10 +310,10 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         parts(car, shell, sight, places) { use, part ->
             when {
                 part.name.endsWith("_caliper") || use.light -> return@parts false
-                part.name.startsWith("window_") || use == Car3dModel.Use.FRONT_LENS || use == Car3dModel.Use.REAR_LENS -> { shell.set("uHue", .50f, .78f, 1f); shell.set("uRim", .012f, .26f) }
-                use != Car3dModel.Use.PARTS -> { shell.set("uHue", .30f, .62f, 1f); shell.set("uRim", .022f, .62f) }
-                part.name in WHEELS -> { shell.set("uHue", .42f, .68f, 1f); shell.set("uRim", .008f, .20f) }
-                else -> { shell.set("uHue", .36f, .62f, 1f); shell.set("uRim", .004f, .13f) }
+                part.name.startsWith("window_") || use == Car3dModel.Use.FRONT_LENS || use == Car3dModel.Use.REAR_LENS -> { shell.set("uHue", .50f * mix, .78f * mix, 1f * mix); shell.set("uRim", .012f, .26f) }
+                use != Car3dModel.Use.PARTS -> { shell.set("uHue", .30f * mix, .62f * mix, 1f * mix); shell.set("uRim", .022f, .62f) }
+                part.name in WHEELS -> { shell.set("uHue", .42f * mix, .68f * mix, 1f * mix); shell.set("uRim", .008f, .20f) }
+                else -> { shell.set("uHue", .36f * mix, .62f * mix, 1f * mix); shell.set("uRim", .004f, .13f) }
             }
             true
         }
@@ -626,7 +641,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         private const val CAR_FRAGMENT = """
             precision mediump float;
             varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
-            uniform vec4 uTint; uniform vec2 uFinish; uniform float uLens; uniform float uCoat;
+            uniform vec4 uTint; uniform vec2 uFinish; uniform float uLens; uniform float uCoat; uniform float uAlpha;
             void main() {
                 vec3 n = normalize(vN); vec3 v = normalize(vV);
                 float nv = dot(n, v);
@@ -651,8 +666,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                 vec3 c = base * lit * (1.0 - 0.25 * metal) + base * metal * (1.1 * room + 0.9 * glint);
                 vec3 back = vec3(0.93, 0.97, 1.0) * room * shine;
                 if (uCoat > 0.0) back += vec3(glint * glint * gloss * uCoat);
-                if (uLens > 0.0) gl_FragColor = vec4(sqrt(back) * 0.8, uLens);
-                else { float a = 1.0 - smoothstep(0.35, 0.95, vAlong); gl_FragColor = vec4(sqrt(c + back) * a, a); }
+                if (uLens > 0.0) gl_FragColor = vec4(sqrt(back) * 0.8 * uAlpha, uLens * uAlpha);
+                else { float a = (1.0 - smoothstep(0.35, 0.95, vAlong)) * uAlpha; gl_FragColor = vec4(sqrt(c + back) * a, a); }
             }"""
 
         /** Inside the X-ray car: a workshop's light, and what runs along each part. The cells fill from the front, a row at a time. */

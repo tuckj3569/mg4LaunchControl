@@ -285,7 +285,7 @@ class SimplePane(private val a: Activity) {
 
         private fun gap() = view.addView(View(a), LinearLayout.LayoutParams(1, 0, 1f))
         private fun level() = CarBridge.state.value.fanSpeed ?: VehicleState.FAN_MIN
-        private fun openClimate() = a.startActivity(Intent(a, ClimateActivity::class.java))
+        private fun openClimate() = a.startActivity(ClimateActivity.open(a))
 
         private fun cell(icon: Int, name: Int, heat: Boolean = false, onClick: () -> Unit) = FrameLayout(a).apply {
             setBackgroundResource(if (heat) R.drawable.bg_chip_heat else R.drawable.bg_chip); isClickable = true; isFocusable = true

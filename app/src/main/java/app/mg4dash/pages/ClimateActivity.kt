@@ -28,7 +28,7 @@ import app.mg4dash.ui.SegmentedGauge
 
 /** Climate page: temperature, fan, air direction and modes. */
 class ClimateActivity : PageActivity() {
-    private companion object {
+    internal companion object {
         /** The dashboard picture at 80 % of the page's width, faded into the page background over 12 % of its width (27/11). */
         const val PICTURE_SCALE = .8f
         /** 1808-wide layout units per pixel of the 2400-wide picture. */
@@ -60,6 +60,12 @@ class ClimateActivity : PageActivity() {
         const val TAG_ICON_DP = 40
         /** The centre screen in the 2400 × 900 cabin picture (left-hand drive): top left, top right, bottom right, bottom left. */
         val SCREEN_L = floatArrayOf(1080f, 436.5f, 1350f, 440f, 1350f, 545f, 1080f, 539.5f)
+
+        /** The climate screen in use: the 3D cockpit's own with the 3D car, else this page. */
+        fun open(c: android.content.Context): android.content.Intent =
+            if (!app.mg4dash.system.Prefs(c).car3d) android.content.Intent(c, ClimateActivity::class.java)
+            else android.content.Intent(c, VehicleActivity::class.java).putExtra(VehicleActivity.EXTRA_MODE, 2)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
     /** Laid out to the screen's size: not enlarged in Grand affichage (28/11). */

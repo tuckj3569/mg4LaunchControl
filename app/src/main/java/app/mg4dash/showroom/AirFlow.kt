@@ -141,12 +141,14 @@ class AirFlow(context: Context, private val heroDash: Boolean = false) : View(co
     private val buffers = arrayOfNulls<android.graphics.Bitmap>(2)
     @Volatile private var front: android.graphics.Bitmap? = null
     @Volatile private var running = false
+    /** Hidden (another page of the cockpit over it) or its screen left: nothing is drawn. */
+    @Volatile private var inSight = false
     private val layPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = android.graphics.Rect()
 
     private val frame = object : Runnable {
         override fun run() {
-            if (!running) return
+            if (!running || !inSight) return
             val t0 = android.os.SystemClock.uptimeMillis()
             val w = (width * RES).toInt(); val h = (height * RES).toInt()
             if (power > 0f && w > 0 && h > 0) {
@@ -165,7 +167,14 @@ class AirFlow(context: Context, private val heroDash: Boolean = false) : View(co
         super.onAttachedToWindow()
         worker = android.os.HandlerThread("airflow").also { it.start(); handler = android.os.Handler(it.looper) }
         running = true
-        handler?.post(frame)
+        if (inSight) handler?.post(frame)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        inSight = isVisible
+        handler?.removeCallbacks(frame)
+        if (isVisible && running) handler?.post(frame)
     }
 
     override fun onDetachedFromWindow() {

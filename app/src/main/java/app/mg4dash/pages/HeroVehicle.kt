@@ -6,6 +6,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -73,6 +74,7 @@ internal class HeroVehicle(
     private val style: () -> Unit,
     more: List<HeroBoard.Page>,
     initialMode: HeroTopBar.Tab = HeroTopBar.Tab.VEHICLE,
+    startOnClimate: Boolean = false,
 ) : GaugeHost {
     private val k = Kit(a)
     private val prefs = Prefs(a)
@@ -83,16 +85,41 @@ internal class HeroVehicle(
     private var gunLocked: Boolean? = null
     internal var mode: HeroTopBar.Tab = initialMode
         private set
-    internal val gaugesOpen: Boolean get() = mode == HeroTopBar.Tab.GAUGES
+    internal var climateOpen: Boolean = startOnClimate
+        private set
+    internal val gaugesOpen: Boolean get() = !climateOpen && mode == HeroTopBar.Tab.GAUGES
+    internal val keeperOpen: Boolean get() = !climateOpen && mode == HeroTopBar.Tab.KEEPER
 
-    /** Unified 3-pill top switcher: Vehicle · Gauges · Climate — all handled in-place with zero flash. */
+    /** Unified 3-pill top switcher for the 3D Cockpit: Vehicle · Gauges · Keeper (Climate lives on the left sidebar). */
     internal val topBar = HeroTopBar(a, initialMode) { tab ->
         showMode(tab)
         true
     }
 
-    private val vehicleHud = app.mg4dash.ui.HeroVehicleHud(a) { showMode(HeroTopBar.Tab.CLIMATE) }
-    private val climatePanel = app.mg4dash.ui.HeroClimatePanel(a, look)
+    internal val vehicleHud = app.mg4dash.ui.HeroVehicleHud(
+        a,
+        look = look,
+        openClimate = { showClimateOverlay(true) },
+        onToggleLock = { a.toggleDoors(locked) },
+        onTogglePlug = {
+            val l = gunLocked ?: return@HeroVehicleHud
+            a.lifecycleScope.launch(Dispatchers.IO) { CarBridge.setChargeLock(!l) }
+        },
+        onWindows = { close -> if (close) CarWindows.all(false, ORIGIN) else vent() },
+        onStyle = { style() },
+    )
+    internal val keeperHud = app.mg4dash.ui.HeroKeeperHud(
+        a,
+        onToggleLock = { a.toggleDoors(locked) },
+        onCabinFx = { warm, active ->
+            if (active && warm != null) {
+                stage.climate(app.mg4dash.showroom.Car3dShot.Cabin(warm = warm, power = 1f, face = true, screen = warm))
+            } else {
+                stage.climate(null)
+            }
+        },
+    )
+    internal val climatePanel = app.mg4dash.ui.HeroClimatePanel(a, look)
 
     /** 3D-projected live tyre pressure/warning pins around the four wheels (tapping jumps straight to Gauges -> Tyres). */
     internal val tyrePins = listOf(
@@ -101,12 +128,38 @@ internal class HeroVehicle(
         pins.add(.94f, .38f, -1.46f, floatArrayOf(1f, .15f, -.15f), offsetYDp = 24f) { showGaugesStage(true, leftTab = 0) },
         pins.add(-.94f, .38f, -1.46f, floatArrayOf(-1f, .15f, -.15f), offsetYDp = 24f) { showGaugesStage(true, leftTab = 0) },
     )
-    /** 3D-projected charge port badge when plugged in (tapping opens Energy X-ray page). */
+    /** 3D-projected X-ray battery & motor pins shown automatically during Pill 2 -> Energy X-ray mode. */
+    private val batteryPin = pins.add(0f, .24f, -.05f, floatArrayOf(0f, .15f, 0f), offsetYDp = 28f) { showMode(HeroTopBar.Tab.GAUGES, leftTab = 2) }
+    private val motorPin = pins.add(0f, .40f, -1.35f, floatArrayOf(0f, .2f, -.5f), offsetYDp = -22f) { showMode(HeroTopBar.Tab.GAUGES, leftTab = 2) }
+    /** 3D-projected charge port badge when plugged in (tapping morphs smoothly to Gauges -> Energy X-ray in-place). */
     internal val portPin = pins.add(.95f, .96f, -1.60f, floatArrayOf(.85f, .25f, -.45f), offsetYDp = -18f) {
-        a.startActivity(Intent(a, EnergyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION))
-        @Suppress("DEPRECATION")
-        a.overridePendingTransition(0, 0)
+        showMode(HeroTopBar.Tab.GAUGES, leftTab = 2)
     }
+    private val tyrePinTexts = arrayOfNulls<String>(4)
+    private val tyrePinColors = arrayOfNulls<Int>(4)
+    private val tyrePinAlerts = BooleanArray(4)
+    private var lastKw = 0f
+
+    /** Top-right clock & outside temperature micro-pill for Pill 1 & Pill 2. */
+    private val statusClockText = TextView(a).apply {
+        textSize = 17f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(k.color(R.color.text_value))
+        includeFontPadding = false
+    }
+    private val statusOutText = TextView(a).apply {
+        textSize = 16f
+        setTextColor(k.color(R.color.text_sub))
+        includeFontPadding = false
+        visibility = View.GONE
+    }
+    private val topRightPill = k.row().apply {
+        background = HeroGlass.of(a, 14)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(k.dp(14), k.dp(8), k.dp(14), k.dp(8))
+        addView(statusClockText, k.lp(-2, -2))
+        addView(statusOutText, k.lp(-2, -2, l = 10))
+    }.also { MinText.exempt(it) }
 
     // ── Vehicle tab: the car's four main tiles ──
 
@@ -256,10 +309,88 @@ internal class HeroVehicle(
         }
     }
 
+    // ── Gauges 3-panel Left tab 3: Energy & X-Ray Telemetry ──
+
+    private val enSoc = k.text("—", 42f, light = true)
+    private val enRange = k.text("—", 20f, R.color.text_sub)
+    private val enKw = k.text("0.0 kW", 28f, light = true)
+    private val enStatus = k.text("—", 18f, R.color.text_sub)
+    private var batHeatOn = false
+    private val enHeatBtn: TextView = HeroGlass.chip(k, a, a.getString(R.string.en_heating), 15f) {
+        batHeatOn = !batHeatOn
+        HeroGlass.light(a, enHeatBtn, batHeatOn)
+        a.lifecycleScope.launch(Dispatchers.IO) { CarProps.setInt(CarProps.DRVNG_PTC_HEAT, if (batHeatOn) 2 else 1, "battery heating") }
+        refresh3dPins()
+    }
+    private val enChargeBtn = HeroGlass.chip(k, a, a.getString(R.string.hero_charge), 15f) {
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            if (VehicleState.isCharging(car.chargeStatus)) CarBridge.stopCharge() else CarBridge.startCharge()
+        }
+    }
+    private val enV2lBtn = HeroGlass.chip(k, a, a.getString(R.string.chg_v2l), 15f) {
+        a.lifecycleScope.launch(Dispatchers.IO) {
+            if (VehicleState.isDischarging(car)) CarBridge.stopV2L() else CarBridge.startV2L()
+        }
+    }
+    private val limitPcts = listOf(80, 90, 100)
+    private val limitChips: List<TextView> = limitPcts.map { pct ->
+        HeroGlass.chip(k, a, "$pct%", 15f) {
+            app.mg4dash.energy.ChargeLimit.set(a, pct)
+            paintLimitChips()
+        }
+    }
+    private fun paintLimitChips() {
+        val cur = prefs.chargeLimit
+        limitPcts.forEachIndexed { i, pct -> HeroGlass.light(a, limitChips[i], cur == pct) }
+    }
+
+    private var currentIdx = 3
+    private val currentLabels by lazy { listOf("6 A", "8 A", "16 A", a.getString(R.string.en_max)) }
+    private val enCurrentBtn: TextView = HeroGlass.chip(k, a, "AC · Max", 15f) {
+        Windows.pick(a, a.getString(R.string.en_ac_current), currentLabels, selected = currentIdx) { idx ->
+            currentIdx = idx
+            enCurrentBtn.text = "AC · ${currentLabels[idx]}"
+            a.lifecycleScope.launch(Dispatchers.IO) { CarProps.setInt(CarProps.ALTNG_CHRG_CRNT, idx + 1, "AC current") }
+        }
+    }
+
+    private fun energyPanel() = k.column().apply {
+        addView(k.row().apply {
+            background = HeroGlass.tile(a, false)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(k.dp(14), k.dp(10), k.dp(14), k.dp(10))
+            addView(k.column().apply {
+                addView(enSoc, k.lp(-1, -2))
+                addView(enRange, k.lp(-1, -2, t = 2))
+            }, k.lp(0, -2, 1f))
+            addView(k.column().apply {
+                gravity = Gravity.END
+                addView(enKw, k.lp(-2, -2))
+                addView(enStatus, k.lp(-2, -2, t = 2))
+            }, k.lp(-2, -2))
+        }, k.lp(-1, 0, 1.05f))
+        // Charge Limit 80% · 90% · 100%
+        addView(k.row().apply {
+            limitChips.forEachIndexed { i, c -> addView(c, k.lp(0, -1, 1f, l = if (i > 0) 6 else 0)) }
+        }, k.lp(-1, k.dp(46), t = 8))
+        // Charge · V2L
+        addView(k.row().apply {
+            addView(enChargeBtn, k.lp(0, -1, 1f))
+            addView(enV2lBtn, k.lp(0, -1, .85f, l = 6))
+        }, k.lp(-1, k.dp(48), t = 8))
+        // AC Current (6A/8A/16A/Max) · Battery Heating
+        addView(k.row().apply {
+            addView(enCurrentBtn, k.lp(0, -1, .9f))
+            addView(enHeatBtn, k.lp(0, -1, 1.1f, l = 6))
+        }, k.lp(-1, k.dp(46), t = 8))
+        paintLimitChips()
+    }
+
     private val gaugesLeftTitle = k.title("")
     private val gaugesLeftPages = listOf(
         Triple(R.drawable.ic_car, R.string.hero_tyres_only, tyresGrid() as View),
         Triple(R.drawable.ic_chrono, R.string.hero_chrono, chrono as View),
+        Triple(R.drawable.ic_bolt, R.string.hero_top_energy, energyPanel() as View),
     )
     internal var gaugesLeftIndex = 0
         private set
@@ -317,6 +448,9 @@ internal class HeroVehicle(
             t.view.alpha = if (selected) 1f else .62f
             t.view.background = if (selected) HeroGlass.tile(a, false) else null
         }
+        // Smooth 60 fps X-ray morph when Energy tab (index 2) is open inside Gauges
+        stage.xrayMode = gaugesOpen && idx == 2
+        refresh3dPins()
     }
 
     // ── Gauges 3-panel Right card: pure full-height Live Gauge ──
@@ -331,53 +465,73 @@ internal class HeroVehicle(
         visibility = if (gaugesOpen) View.VISIBLE else View.GONE
     }
 
-    /** Smoothly switches between the 3 Hero pills in-place with zero Activity flash. */
+    /** Switches into or out of the full-bleed Climate dash (opened from the left sidebar Aircon icon or Quick Climate temp). */
+    fun showClimateOverlay(open: Boolean, animate: Boolean = true) {
+        climateOpen = open
+        applyVisibility(animate)
+    }
+
+    /** Smoothly switches between the 3 3D Cockpit pills (Vehicle · Gauges · Keeper) in-place with zero Activity flash. */
     fun showMode(target: HeroTopBar.Tab, leftTab: Int? = null, animate: Boolean = true) {
+        climateOpen = false
         mode = target
         topBar.select(target, animate = animate)
         if (leftTab != null) openGaugesLeft(leftTab)
+        applyVisibility(animate)
+    }
 
-        val isVehicle = target == HeroTopBar.Tab.VEHICLE
-        val isGauges = target == HeroTopBar.Tab.GAUGES
-        val isClimate = target == HeroTopBar.Tab.CLIMATE
+    private fun applyVisibility(animate: Boolean) {
+        val isClimate = climateOpen
+        val isVehicle = !isClimate && mode == HeroTopBar.Tab.VEHICLE
+        val isGauges = !isClimate && mode == HeroTopBar.Tab.GAUGES
+        val isKeeper = !isClimate && mode == HeroTopBar.Tab.KEEPER
 
-        fun fade(v: View, show: Boolean) {
+        fun fade(v: View, show: Boolean, slideDx: Float = 0f) {
             v.animate().cancel()
             if (!animate) {
                 v.alpha = if (show) 1f else 0f
+                v.translationX = 0f
                 v.visibility = if (show) View.VISIBLE else View.GONE
                 return
             }
             if (show) {
                 if (v.visibility != View.VISIBLE) {
                     v.alpha = 0f
+                    v.translationX = slideDx
                     v.visibility = View.VISIBLE
                 }
-                v.animate().alpha(1f).setDuration(220L).withEndAction(null).start()
+                v.animate().alpha(1f).translationX(0f).setDuration(240L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
+                    .withEndAction(null).start()
             } else if (v.visibility == View.VISIBLE) {
-                v.animate().alpha(0f).setDuration(180L).withEndAction { v.visibility = View.GONE }.start()
+                v.animate().alpha(0f).translationX(slideDx * .6f).setDuration(180L)
+                    .withEndAction { v.visibility = View.GONE; v.translationX = 0f }.start()
             }
         }
 
-        // Pill 1 (Vehicle): pure full-screen 3D car + floating smoked-glass HUD (no side card)
         card.visibility = View.GONE
-        board.leftSlot?.visibility = if (isGauges) View.VISIBLE else View.GONE
-        fade(vehicleHud.view, isVehicle)
-
-        // Pill 2 (Gauges / Energy): 3-panel tech cockpit
-        fade(gaugesLeftCard, isGauges)
-        fade(gaugesStage, isGauges)
-        fade(pill, isGauges)
-
-        // Pill 3 (Climate): widescreen real MG4 dash + single smoked-glass card
+        fade(topBar.view, !isClimate)
+        fade(vehicleHud.view, isVehicle, -k.dp(24).toFloat())
+        fade(keeperHud.view, isKeeper, -k.dp(24).toFloat())
+        fade(gaugesLeftCard, isGauges, -k.dp(36).toFloat())
+        fade(gaugesStage, isGauges, k.dp(36).toFloat())
+        fade(pill, !isClimate)
+        fade(topRightPill, !isClimate)
+        fade(climatePanel.backdrop, isClimate)
         fade(climatePanel.view, isClimate)
+        app.mg4dash.ui.Dock.highlightHero(a, isClimate)
 
+        board.stageInsetLeft = if (!isClimate) k.dp(HeroBoard.CARD_W + 12) else 0
+        board.stageInsetRight = if (isGauges) k.dp(HeroBoard.CARD_W + 12) else 0
         stage.driftMode = isGauges
+        stage.xrayMode = isGauges && gaugesLeftIndex == 2
+        if (isKeeper) stage.face(HeroSide.KEEPER) else if (isVehicle) stage.face(controller.side)
+        refresh3dPins()
         stage.overlay.visibility = if (isClimate) View.GONE else View.VISIBLE
         stage.touch.visibility = if (isClimate) View.GONE else View.VISIBLE
         gauges.shown(shown && isGauges)
         chrono.shown(shown && isGauges)
-        if (!isClimate) board.room.post { board.aim(animate = animate) }
+        if (!isClimate) board.aim(animate = animate)
     }
 
     /** Backwards-compatible helper for toggling Vehicle <-> Gauges. */
@@ -421,12 +575,18 @@ internal class HeroVehicle(
 
     fun mount(body: LinearLayout) {
         board.mount(body)
-        // Mount floating Vehicle HUD and widescreen Climate panel inside the Hero room, keeping topBar on top.
+        // Mount floating Vehicle HUD, Keeper HUD, top-right clock pill, and full-bleed Climate panel inside Hero room.
         board.room.addView(vehicleHud.view, FrameLayout.LayoutParams(-1, -1))
+        board.room.addView(keeperHud.view, FrameLayout.LayoutParams(-1, -1))
+        board.room.addView(topRightPill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = k.dp(10); rightMargin = k.dp(16)
+        })
         board.room.addView(climatePanel.view, FrameLayout.LayoutParams(-1, -1))
+        // Its dashboard over the 3D car and under the page: the whole screen, the sidebar included
+        a.findViewById<ViewGroup>(android.R.id.content).let { it.addView(climatePanel.backdrop, it.indexOfChild(stage) + 1, FrameLayout.LayoutParams(-1, -1)) }
         topBar.view.bringToFront()
         openGaugesLeft(0)
-        showMode(mode, animate = false)
+        applyVisibility(animate = false)
         start()
     }
 
@@ -449,11 +609,45 @@ internal class HeroVehicle(
         temperatures[i].text = condition.label?.let { a.getString(it) } ?: temp?.let { "$it °C" } ?: ""
         val alert = condition != TyreStatus.NORMAL
         val pinText = if (pressure == "—" && !alert) null else listOfNotNull(pressure.takeIf { it != "—" }, condition.label?.let { a.getString(it) }).joinToString("\n")
-        tyrePins[i].update(pinText, if (alert) colour else null, urgent = alert)
+        tyrePinTexts[i] = pinText
+        tyrePinColors[i] = if (alert) colour else null
+        tyrePinAlerts[i] = alert
+        refresh3dPins()
         if (i < 3) return
         val worst = conditions.filterNotNull().maxByOrNull { if (it == TyreStatus.LOW_PRESSURE) 4 else it.ordinal }
         tyres.second.text = if (worst == null) "—" else worst.label?.let { a.getString(it) } ?: a.getString(R.string.hero_ok)
         tyres.second.setTextColor(if (worst == null) k.color(R.color.text_value) else TyreStatus.color(worst, false, k.color(R.color.text_value), k.color(R.color.accent_danger)))
+    }
+
+    /** Auto-swaps 3D callout pins: alerts-only tyres on Vehicle, all 4 tyres on Gauges->Tyres, Battery+Motor on Gauges->Energy X-ray. */
+    private fun refresh3dPins() {
+        val isXray = gaugesOpen && gaugesLeftIndex == 2
+        val isVehicle = mode == HeroTopBar.Tab.VEHICLE
+        for (i in 0..3) {
+            val show = when {
+                isXray -> false
+                isVehicle -> tyrePinAlerts[i]
+                else -> gaugesOpen
+            }
+            tyrePins[i].update(if (show) tyrePinTexts[i] else null, tyrePinColors[i], urgent = tyrePinAlerts[i])
+        }
+        if (isXray) {
+            val socPct = TrueSocStore.shownPercent(car)
+            val batText = listOfNotNull(
+                socPct?.let { "Battery $it%" },
+                if (batHeatOn) a.getString(R.string.en_heating) else null,
+            ).joinToString("\n").ifEmpty { "Battery" }
+            batteryPin.update(batText, if (batHeatOn) k.color(R.color.accent_heat) else k.color(R.color.accent_energy), urgent = true)
+            val motorColor = when {
+                lastKw < -0.5f -> k.color(R.color.accent_energy)
+                lastKw > 0.5f -> k.color(R.color.accent_heat)
+                else -> null
+            }
+            motorPin.update(String.format(Locale.getDefault(), "Motor %+.1f kW", lastKw), motorColor, urgent = true)
+        } else {
+            batteryPin.update(null)
+            motorPin.update(null)
+        }
     }
 
     private fun start() {
@@ -464,6 +658,7 @@ internal class HeroVehicle(
                 chrono.shown(gaugesOpen)
                 launch { ClimateHold.status.collect { follow() } }
                 launch { MediaHub.now.collect { media.render(it) } }
+                launch { while (true) { statusClockText.text = app.mg4dash.system.Clock.hm(a, java.util.Date()); delay(30_000L) } }
                 launch { while (true) { power(); delay(POWER_MS) } }
                 try { awaitCancellation() } finally { shown = false; gauges.shown(false); chrono.shown(false) }
             }
@@ -480,7 +675,19 @@ internal class HeroVehicle(
         gun(r.gun.takeIf { plugged })
         val power = if (r.kw == null || plugged) 0f else r.kw / if (r.kw > 0) DriftGaugeMath.PowerScale.of(prefs).maxDrawKw else REGEN_KW
         val warm = s.driverTemp?.takeIf { s.hvacOn == true }?.let { it >= WARM_C }
-        stage.car3d.studio(power, (TrueSocStore.shownPercent(s) ?: 0) / 100f, warm)
+        val socFrac = (TrueSocStore.shownPercent(s) ?: 0) / 100f
+        stage.car3d.studio(power, socFrac, warm)
+        val lim = prefs.chargeLimit.takeIf { it in 50..100 }?.let { it / 100f }
+        stage.car3d.energy(socFrac, lim, batHeatOn, fast = false, drive = power)
+        val kwVal = r.kw ?: 0f
+        lastKw = kwVal
+        enKw.text = String.format(Locale.getDefault(), "%+.1f kW", kwVal)
+        enKw.setTextColor(when {
+            kwVal < -0.5f -> k.color(R.color.accent_energy)
+            kwVal > 0.5f -> k.color(R.color.accent_heat)
+            else -> k.color(R.color.text_value)
+        })
+        if (gaugesOpen && gaugesLeftIndex == 2) refresh3dPins()
     }
 
     private fun read(): Reading {
@@ -493,6 +700,7 @@ internal class HeroVehicle(
 
     internal fun gun(locked: Boolean?) {
         gunLocked = locked
+        vehicleHud.renderPlug(locked)
         when (locked) {
             null -> plug.set(R.drawable.ic_sc_charge_lock, R.string.hero_plug, enabled = false) {}
             true -> plug.set(R.drawable.ic_sc_charge_lock, R.string.hero_plug_locked, R.string.hero_plug_ask) { CarBridge.setChargeLock(false) }
@@ -526,6 +734,10 @@ internal class HeroVehicle(
         gears.forEachIndexed { i, g -> g.alpha = if (rawGear == i + 1) 1f else .35f }
         if (lockNow != null && locked != null && lockNow != locked) stage.car3d.flashHazard(2)
         locked = lockNow
+        val anyOpen = available && positions.any { (it ?: 0f) > .02f }
+        vehicleHud.renderLock(lockNow)
+        vehicleHud.renderWindows(anyOpen, available)
+        keeperHud.renderOpenings(lockNow, anyOpen)
         when (lockNow) {
             null -> lock.set(R.drawable.ic_sc_doors, R.string.hero_doors) { a.toggleDoors(null) }
             true -> lock.set(R.drawable.ic_sc_doors, R.string.hero_locked, R.string.hero_unlock_ask) { a.toggleDoors(true) }
@@ -541,11 +753,33 @@ internal class HeroVehicle(
         follow()
     }
 
+    fun refreshPaint() { vehicleHud.refreshPaint() }
+
     fun render(s: VehicleState) {
         car = s
         gauges.render(s)
         vehicleHud.render(s)
+        keeperHud.render(s)
         climatePanel.render(s)
+        val socPct = TrueSocStore.shownPercent(s)
+        enSoc.text = socPct?.let { "$it%" } ?: "—"
+        enRange.text = s.rangeKm?.let { Units.distText(a, it.toFloat()) } ?: "—"
+        val chg = VehicleState.isCharging(s.chargeStatus)
+        val v2l = VehicleState.isDischarging(s)
+        enStatus.text = when {
+            v2l -> a.getString(R.string.chg_v2l)
+            chg -> a.getString(R.string.hero_charge)
+            VehicleState.isPlugged(s.chargeStatus) -> a.getString(R.string.hero_plug)
+            else -> a.getString(R.string.hero_ready)
+        }
+        HeroGlass.light(a, enChargeBtn, chg)
+        HeroGlass.light(a, enV2lBtn, v2l)
+        HeroGlass.light(a, enHeatBtn, batHeatOn)
+        paintLimitChips()
+        val outStr = s.outsideTemp?.let { "${Math.round(it)}°C" }
+        statusOutText.visibility = if (outStr != null) View.VISIBLE else View.GONE
+        if (outStr != null) statusOutText.text = "·  $outStr"
+        refresh3dPins()
         battery.text = listOfNotNull(TrueSocStore.shownPercent(s)?.let { "$it %" }, s.rangeKm?.let { Units.distText(a, it.toFloat()) }).joinToString("  ·  ")
         val odoText = s.odometerKm?.let { String.format(Locale.getDefault(), "%,d %s", Math.round(Units.dist(a, it.toFloat())), Units.distUnit(a)) }
         val outText = s.outsideTemp?.let { "${Math.round(it)} °C" }
