@@ -11,13 +11,11 @@ import androidx.appcompat.app.AppCompatActivity
 import app.mg4dash.R
 import app.mg4dash.car.VehicleState
 import app.mg4dash.energy.ChargeLimit
-import app.mg4dash.settings.ProfileWindow
 import app.mg4dash.system.Prefs
-import app.mg4dash.system.Profiles
 import app.mg4dash.system.TrueSocStore
 import app.mg4dash.system.Units
 
-/** Over the 3D car: the battery (opens the Energy drawer), who drives, and outside, the time and the connections. */
+/** Over the 3D car: the battery (opens the Energy drawer), and outside, the time and the connections. */
 @SuppressLint("ViewConstructor")
 internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> Unit) {
     private val k = Kit(a)
@@ -38,14 +36,6 @@ internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> 
         setOnClickListener { openEnergy() }
     }
 
-    internal val profile = Better.text(a, "", 20f, medium = true).apply {
-        gravity = Gravity.CENTER
-        setPadding(k.dp(24), k.dp(10), k.dp(24), k.dp(10))
-        background = Better.shape(a, Better.PILL, 22)
-        isClickable = true; isFocusable = true
-        setOnClickListener { ProfileWindow.menu(a, this) { a.recreate() } }
-    }
-
     private val outside = Better.text(a, "", 24f, Better.TEXT)
     /** Inside, when the driver has chosen where it is read (Settings), null: not shown. */
     internal val inside = Better.text(a, "", 20f, Better.SUB).apply { visibility = View.GONE }
@@ -56,7 +46,6 @@ internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> 
         // MG's fog light button, when it is there, is over the left corner
         val left = if (Dock.fogShown(a)) maxOf(Better.SIDE, Kit.fogSafeDp(a)) else Better.SIDE
         addView(battery, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.TOP).apply { leftMargin = k.dp(left); topMargin = k.dp(14) })
-        addView(profile, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = k.dp(16) })
         addView(k.row().apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(inside, k.lp(-2, -2)); addView(outside, k.lp(-2, -2, l = 18)); addView(clock, k.lp(-2, -2, l = 24)); addView(connections, k.lp(-2, -2, l = 14))
@@ -69,8 +58,6 @@ internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> 
         inside.text = t?.let { a.getString(R.string.cl_inside, it) } ?: ""
         inside.visibility = if (t == null) View.GONE else View.VISIBLE
     }
-
-    fun refreshProfile() { profile.text = Profiles.current(a).name }
 
     fun render(s: VehicleState) {
         val pct = TrueSocStore.shownPercent(s)

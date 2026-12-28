@@ -138,7 +138,7 @@ class MainActivity : AppCompatActivity(), Tutorial.Places, GaugeHostActivity {
         runOnUiThread {
             if (!BuildConfig.MOCK && !isFinishing && !isDestroyed && hasWindowFocus() && Themes.signature(this) != themeSig && !Themes.popupOpen(this)) {
                 Themes.publish(this); recreate()
-            } else host?.top?.refreshProfile()
+            }
         }
     }
 

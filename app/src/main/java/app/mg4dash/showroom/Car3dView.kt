@@ -214,6 +214,10 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         return if (abs(yawShift) < 1e-4f && pull == 1f) base else base.copy(yaw = base.yaw + yawShift, scale = base.scale * pull)
     }
 
+    /** The launcher's car: always as large as it may be between these, whichever way it is turned by hand (null: only turned). */
+    internal var room: android.graphics.RectF? = null
+    private fun roomed(c: Car3dCamera) = room?.let { c.fit(it.left, it.top, it.right, it.bottom) } ?: c
+
     /** MG4 Hero's view [to], glided and turned to unless [animate] is false or there is no picture yet. */
     fun placeHero(to: Car3dCamera, animate: Boolean = true) {
         hero = true; coat = HERO_COAT
@@ -289,9 +293,9 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         if (width <= 0 || standard == null) return
         val from = goal ?: return
         yawVel = 0f; pitchVel = 0f
-        // MG4 Hero's car keeps its place and size: only turned
+        // MG4 Hero's car keeps its place
         if (hero) {
-            goal = from.copy(yaw = from.yaw - dx / width * TURN, pitch = (from.pitch - dy / width * TURN * .6f).coerceIn(Car3dCamera.LOWEST, Car3dCamera.HIGHEST))
+            goal = roomed(from.copy(yaw = from.yaw - dx / width * TURN, pitch = (from.pitch - dy / width * TURN * .6f).coerceIn(Car3dCamera.LOWEST, Car3dCamera.HIGHEST)))
             turned = true; wake(); return
         }
         goal = Car3dCamera.free(from.yaw - dx / width * TURN, from.pitch - dy / width * TURN * .6f, width.toFloat(), height.toFloat(), middle)
@@ -371,7 +375,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
                 val rawPitch = from.pitch + pitchVel * dt
                 val np = rawPitch.coerceIn(Car3dCamera.LOWEST, Car3dCamera.HIGHEST)
                 if (np != rawPitch) pitchVel = 0f
-                goal = if (hero) from.copy(yaw = ny, pitch = np)
+                goal = if (hero) roomed(from.copy(yaw = ny, pitch = np))
                     else Car3dCamera.free(ny, np, width.toFloat(), height.toFloat(), middle)
             }
             val decay = exp(-dt * FLING_DAMP)

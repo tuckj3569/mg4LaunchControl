@@ -37,6 +37,8 @@ internal object Better {
     const val BAR_GAP = 12
     const val TOP_H = 92
     const val SIDE = 24
+    /** Over the car: nothing is in the middle of the top bar. */
+    const val CAR_TOP = 22
     const val DRAWER_W = 460
     const val WIDGET_W = 360
     const val WIDGET_H = 420

@@ -124,8 +124,8 @@ class BetterLauncherTest {
         assertTrue(h.climateOpen); assertNull(h.pane)
         val p = h.climate
         assertEquals(1920, p.backdrop.width); assertEquals(720, p.backdrop.height)
-        val boxes = (0 until p.view.childCount).map(p.view::getChildAt).filter { it.visibility == View.VISIBLE }.map(::box) + box(h.bottom.view) + box(h.top.battery) + box(h.top.profile)
-        assertEquals(7, boxes.size)
+        val boxes = (0 until p.view.childCount).map(p.view::getChildAt).filter { it.visibility == View.VISIBLE }.map(::box) + box(h.bottom.view) + box(h.top.battery)
+        assertEquals(6, boxes.size)
         for (i in boxes.indices) for (j in 0 until i) assertFalse("${boxes[i]} ${boxes[j]}", Rect.intersects(boxes[i], boxes[j]))
         h.bottom.climate.performClick(); settle(a)
         assertFalse(h.climateOpen)
@@ -257,10 +257,17 @@ class BetterLauncherTest {
     @Test fun `the whole car stays in its room at home and beside the charge`() {
         val ends = listOf(-.95f, .95f).flatMap { x -> listOf(-2.1f, 2.0f).flatMap { z -> listOf(.05f, 1.1f).map { y -> Triple(x, y, z) } } } +
             listOf(-.6f, .6f).flatMap { x -> listOf(-1.6f, .2f).map { z -> Triple(x, 1.52f, z) } }
-        for ((name, c) in listOf("home" to Car3dCamera.heroHome(960f, 376f, 1053f, 526f), "energy" to Car3dCamera.heroEnergy(1010f, 376f, 946f, 526f))) for ((x, y, z) in ends) {
-            val (px, py) = c.shows(x, y, z)
-            assertTrue("$name across $px at $x $y $z", px in 408f..1512f)
-            assertTrue("$name down $py at $x $y $z", py in 80f..640f)
+        val home = Car3dCamera.heroHome(960f, 376f, 1053f, 526f); val energy = Car3dCamera.heroEnergy(1010f, 376f, 946f, 526f)
+        // By itself, and turned by hand to any side: between the drawer's or the battery's end and the widget (1544), over the bar (630), square corners counted
+        val views = (0 until 360 step 30).map { "turned $it" to home.copy(yaw = Math.toRadians(it.toDouble()).toFloat()) } + ("home" to home) + ("energy" to energy)
+        for ((name, seen) in views) {
+            val c = seen.fit(420f, 22f, 1500f, 606f)
+            for ((x, y, z) in ends) {
+                val (px, py) = c.shows(x, y, z)
+                assertTrue("$name across $px at $x $y $z", px in 396f..1530f)
+                assertTrue("$name down $py at $x $y $z", py in 6f..629f)
+            }
+            assertTrue("$name larger than before", c.scale > (if (name == "energy") energy else home).scale || name.startsWith("turned"))
         }
     }
 

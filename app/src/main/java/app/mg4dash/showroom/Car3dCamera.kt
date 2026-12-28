@@ -55,6 +55,18 @@ internal data class Car3dCamera(
         return d[0] * (x - e[0]) + d[1] * (y - e[1]) + d[2] * (z - e[2]) > .1f
     }
 
+    /** As large as the whole car may be between these pixels, in the middle of them, seen from the same side. */
+    fun fit(left: Float, top: Float, right: Float, bottom: Float): Car3dCamera {
+        val one = copy(scale = 1f, cx = 0f, cy = 0f)
+        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+        for (p in OUTLINE) {
+            val (x, y) = one.shows(p[0], p[1], p[2])
+            l = min(l, x); r = max(r, x); t = min(t, y); b = max(b, y)
+        }
+        val s = min((right - left) / (r - l), (bottom - top) / (b - t))
+        return copy(scale = s, cx = (left + right) / 2 - (l + r) / 2 * s, cy = (top + bottom) / 2 - (t + b) / 2 * s)
+    }
+
     /** Part of the way to [to] ([t] 0 to 1): turned the short way round, and nearer or larger by ratio. */
     fun towards(to: Car3dCamera, t: Float): Car3dCamera {
         fun mix(a: Float, b: Float) = a + (b - a) * t
@@ -71,6 +83,10 @@ internal data class Car3dCamera(
     companion object {
         /** The height looked at: about the middle of the car. */
         const val LOOK_AT_Y = .7f
+        /** The car's furthest points, metres: its wheels, its rounded corners, its roof and its mirrors. */
+        internal val OUTLINE = listOf(-1, 1).flatMap { s -> listOf(
+            floatArrayOf(.92f * s, 0f, -1.75f), floatArrayOf(.92f * s, 0f, 1.6f), floatArrayOf(.78f * s, .15f, -2.14f), floatArrayOf(.72f * s, .12f, 2.12f),
+            floatArrayOf(.8f * s, 1.05f, -2.14f), floatArrayOf(.78f * s, .75f, 2.0f), floatArrayOf(.58f * s, 1.58f, -1.7f), floatArrayOf(.58f * s, 1.62f, -.1f), floatArrayOf(1.03f * s, 1f, .75f)) }
         private const val NEAR = 4.5f
         private const val FAR = 9f
 

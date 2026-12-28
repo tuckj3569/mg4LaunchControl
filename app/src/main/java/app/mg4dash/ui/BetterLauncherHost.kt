@@ -124,7 +124,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
 
     init {
         Better.fade(climate.view, false, false); Better.fade(climate.backdrop, false, false)
-        top.refreshProfile(); top.tick()
+        top.tick()
         aim(false)
     }
 
@@ -205,7 +205,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
             BetterPane.CAR -> if (drive.tab == 1) stage.pose(HeroView.TYRES, HeroSide.DRIVE) else stage.pose(HeroView.KEEPER, rear)
             else -> stage.pose(HeroView.HOME, rear)
         }
-        stage.place(left, end - left, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(Better.TOP_H))
+        stage.place(left, end - left, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(Better.CAR_TOP))
     }
 
     // ── BetterHost ──
@@ -252,7 +252,6 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                     // Another drive, or long after: the music again
                     if (leftAt != 0L && android.os.SystemClock.elapsedRealtime() - leftAt > LONG_AWAY_MS) widget.show(0, animate = false)
                     widget.shown(pane != BetterPane.MEDIA && !climateOpen); drive.shown(pane == BetterPane.CAR)
-                    top.refreshProfile()
                     launch(Dispatchers.IO) { ChargeLimit.follow(a) }
                     launch { ChargeLimit.updates.collect { top.render(car); energy.render(car) } }
                     launch { app.mg4dash.climate.CabinTemp.follow(a) { top.inside(it) } }

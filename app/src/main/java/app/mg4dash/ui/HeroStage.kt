@@ -139,7 +139,12 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
             driftMode -> if (side == HeroSide.KEEPER) Car3dCamera::heroDriftFront else Car3dCamera::heroDriftRear
             else -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
         }
-        return camera(cx, cy, zoneWidth * .94f, room)
+        val c = camera(cx, cy, zoneWidth * .94f, room)
+        // The launcher's: as large as its room lets it be, a little left round it
+        val r = if (view == HeroView.PAGE) null else { val pad = 12 * resources.displayMetrics.density
+            android.graphics.RectF(zoneLeft + pad, topRoom.toFloat(), zoneLeft + zoneWidth - pad, h - bottomRoom - pad) }
+        car3d.room = r
+        return if (r == null) c else c.fit(r.left, r.top, r.right, r.bottom)
     }
 
     private fun aim(animate: Boolean) {
