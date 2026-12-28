@@ -179,7 +179,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         val gauges = !air && to != BetterPane.MEDIA
         Better.fade(widget.view, gauges, animate, dx = slide)
         widget.shown(started && gauges)
-        drive.shown(started && to == BetterPane.CAR); energy.shown(to == BetterPane.ENERGY); keeper.shown(to == BetterPane.KEEPER)
+        drive.shown(started && to == BetterPane.CAR); apps.shown(to == BetterPane.APPS); energy.shown(to == BetterPane.ENERGY); keeper.shown(to == BetterPane.KEEPER)
         if (to == BetterPane.MEDIA) sources.refresh()
         if (to == BetterPane.APPS) apps.refresh()
         stage.xrayMode = to == BetterPane.ENERGY
@@ -264,6 +264,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                     launch { while (true) { readTyres(); delay(5_000) } }
                     launch { while (true) { power(); delay(500) } }
                     launch { while (true) { if (pane == BetterPane.ENERGY) energy.props(withContext(Dispatchers.IO) { energy.read() }); delay(1_500) } }
+                    launch { while (true) { if (pane == BetterPane.APPS) apps.show(withContext(Dispatchers.IO) { apps.read() }); delay(700) } }
                     launch { motion() }
                     while (true) { around(); delay(POLL_MS) }
                 } finally {
@@ -276,7 +277,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
 
     internal fun render(s: VehicleState) {
         car = s
-        top.render(s); bottom.render(s); widget.render(s); drive.render(s); energy.render(s); keeper.render(s)
+        top.render(s); bottom.render(s); widget.render(s); drive.render(s); energy.render(s); keeper.render(s); apps.render(s)
         if (climateOpen) climate.render(s)
         stage.plugged(PlugState.from(s))
         turn()
@@ -328,7 +329,9 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         if (locked != null && n.locked != null && n.locked != locked) stage.car3d.flashHazard(2)
         locked = n.locked
         drive.locked(n.locked); drive.gear(n.gear)
-        keeper.openings(n.locked, n.windows.any { (it ?: 0f) > .02f }, BuildConfig.MOCK || CarWindows.available)
+        val open = n.windows.any { (it ?: 0f) > .02f }
+        apps.openings(n.gear, n.locked, open)
+        keeper.openings(n.locked, open, BuildConfig.MOCK || CarWindows.available)
     }
 
     private suspend fun motion() {

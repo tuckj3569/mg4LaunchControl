@@ -15,6 +15,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -51,6 +52,7 @@ import app.mg4dash.system.TrueSocStore
 import app.mg4dash.system.Units
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** What the drawers ask of the launcher around them. */
@@ -325,55 +327,220 @@ internal class DriveDrawer(private val a: AppCompatActivity, private val host: B
     private companion object { const val TAG = "BetterDrive"; const val MODE = "screen_brightness_mode"; const val LEVEL = "screen_brightness" }
 }
 
-/** The apps chosen by the driver, the 360 camera first; a long press takes one out. */
+/** The apps and the car's buttons chosen by the driver, the 360 camera first; a long press takes one out. */
 internal class AppsGridPopup(private val a: AppCompatActivity, private val host: BetterHost) {
     private val k = Kit(a)
     private val prefs = Prefs(a)
     private val grid = k.column()
+    private val scroll = ScrollView(a).apply { overScrollMode = View.OVER_SCROLL_NEVER; isFillViewport = true; addView(grid) }
     val view = panel(a, k).apply {
         addView(heading(a, k, R.string.better_apps), k.lp(-1, k.dp(36)))
-        addView(grid, k.lp(-1, 0, 1f, t = 8))
+        addView(scroll, k.lp(-1, 0, 1f, t = 8))
         addView(BetterTile(a, R.drawable.ic_apps, a.getString(R.string.better_all_apps), wide = true) {
             host.close(); a.startActivity(Intent(a, AppsActivity::class.java))
         }.view, k.lp(-1, k.dp(56), t = 10))
     }
+    internal val buttons = LinkedHashMap<CarButton, Held>()
+    private var car = CarBridge.state.value
+    private var gear: Int? = null
+    private var locked: Boolean? = null
+    private var open = false
 
+    // Last: the buttons kept are painted from what is above
     init { refresh() }
 
-    internal fun chosen(): List<ComponentName> = (prefs.raw.getString(KEY, null) ?: "").split('\n').mapNotNull { ComponentName.unflattenFromString(it) }
-    private fun keep(l: List<ComponentName>) { prefs.raw.edit().putString(KEY, l.joinToString("\n") { it.flattenToString() }).apply(); refresh() }
+    /** The kept lines: an app's component or a car button's name. */
+    private fun lines(): List<String> = (prefs.raw.getString(KEY, null) ?: "").split('\n').filter { CarButton.of(it) != null || ComponentName.unflattenFromString(it) != null }
+    private fun keep(l: List<String>) { prefs.raw.edit().putString(KEY, l.joinToString("\n")).apply(); refresh() }
+    internal fun add(b: CarButton) { if (CarButton.line(b) !in lines()) keep(lines() + CarButton.line(b)) }
+
+    private fun remove(line: String, name: String) = View.OnLongClickListener {
+        Windows.confirm(a, a.getString(R.string.better_remove, name), null, a.getString(android.R.string.ok)) { keep(lines() - line) }
+        true
+    }
 
     fun refresh() {
         grid.removeAllViews()
+        buttons.values.forEach { it.drop() }; buttons.clear()
         val cells = mutableListOf<View>()
         val camera = Camera360.installed(a)
         if (camera != null || BuildConfig.MOCK) cells += cell(a.getDrawable(R.drawable.ic_radar_zone), a.getString(R.string.better_360), tinted = true) {
             host.close(); camera?.let { Camera360.open(a, it) }
         }
-        val apps = chosen().take(SIZE - cells.size)
-        for (cn in apps) cells += cell(Shortcuts.appIcon(a, cn) ?: a.getDrawable(R.drawable.ic_app), Shortcuts.appLabel(a, cn)) { host.close(); Shortcuts.launch(a, cn) }.apply {
-            setOnLongClickListener {
-                Windows.confirm(a, a.getString(R.string.better_remove, Shortcuts.appLabel(a, cn)), null, a.getString(android.R.string.ok)) { keep(chosen() - cn) }
-                true
+        for (line in lines().take(SIZE - cells.size)) {
+            val b = CarButton.of(line)
+            if (b != null) {
+                val held = Held(b).also { buttons[b] = it }
+                cells += held.tile.view.apply { setOnLongClickListener(remove(line, a.getString(b.title))) }
+            } else {
+                val cn = ComponentName.unflattenFromString(line) ?: continue
+                val name = Shortcuts.appLabel(a, cn)
+                cells += cell(Shortcuts.appIcon(a, cn) ?: a.getDrawable(R.drawable.ic_app), name) { host.close(); Shortcuts.launch(a, cn) }.apply { setOnLongClickListener(remove(line, name)) }
             }
         }
-        if (cells.size < SIZE) cells += cell(a.getDrawable(R.drawable.ic_plus), a.getString(R.string.better_add), tinted = true) {
-            Shortcuts.pickApp(a, a.getString(R.string.better_add)) { cn -> if (cn != null && cn !in chosen()) keep(chosen() + cn) }
+        if (cells.size < SIZE) cells += cell(a.getDrawable(R.drawable.ic_plus), a.getString(R.string.better_add), tinted = true) { choose() }
+        // Past three rows the next one shows its top: there is more under it
+        val high = if (cells.size > 9) 104 else 116
+        cells.chunked(3).forEachIndexed { r, row ->
+            grid.addView(k.row().apply { for (c in 0..2) addView(row.getOrNull(c) ?: View(a), k.lp(0, -1, 1f, l = if (c > 0) 10 else 0)) }, k.lp(-1, k.dp(high), t = if (r > 0) 10 else 0))
         }
-        for (r in 0..2) grid.addView(k.row().apply {
-            for (c in 0..2) addView(cells.getOrNull(r * 3 + c) ?: View(a), k.lp(0, -1, 1f, l = if (c > 0) 10 else 0))
-        }, k.lp(-1, 0, 1f, t = if (r > 0) 10 else 0))
+        paint()
     }
 
     private fun cell(icon: Drawable?, name: String, tinted: Boolean = false, act: () -> Unit) = k.column().apply {
         gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = name
         background = Better.shape(a, Better.TILE, 16)
-        addView(ImageView(a).apply { setImageDrawable(icon); if (tinted) setColorFilter(Better.TEXT) }, k.lp(k.dp(44), k.dp(44)))
-        addView(Better.text(a, name, 16f).apply { gravity = Gravity.CENTER }, k.lp(-1, -2, t = 8, l = 4, r = 4))
+        addView(ImageView(a).apply { setImageDrawable(icon); if (tinted) setColorFilter(Better.TEXT) }, k.lp(k.dp(40), k.dp(40)))
+        addView(Better.text(a, name, 16f).apply { gravity = Gravity.CENTER; maxLines = 2 }, k.lp(-1, -2, t = 8, l = 4, r = 4))
         setOnClickListener { act() }
     }
 
-    private companion object { const val KEY = "better_apps"; const val SIZE = 9 }
+    // ── Adding ──
+
+    private fun choose() {
+        val kinds = listOf(null to R.string.better_add_app, CarButton.Kind.SWITCH to R.string.better_add_switch, CarButton.Kind.STEPS to R.string.better_add_steps, CarButton.Kind.ACTION to R.string.better_add_action)
+        val icons = listOf(R.drawable.ic_apps, R.drawable.ic_power, R.drawable.ic_seat_heat_2, R.drawable.ic_bolt)
+        val tint = Themes.color(a, R.color.text_value)
+        Windows.pick(a, a.getString(R.string.better_add), kinds.map { a.getString(it.second) }, icons.map { a.getDrawable(it) }, iconTint = icons.map { tint }) { i ->
+            val kind = kinds[i].first
+            if (kind != null) pick(kind)
+            else Shortcuts.pickApp(a, a.getString(R.string.better_add_app)) { cn -> cn?.flattenToString()?.let { if (it !in lines()) keep(lines() + it) } }
+        }
+    }
+
+    /** Only what this car answers for, and not there yet. */
+    private fun pick(kind: CarButton.Kind) {
+        a.lifecycleScope.launch {
+            val there = buttons.keys.toSet()
+            val offered = withContext(Dispatchers.IO) { CarButton.values().filter { it.kind == kind && it !in there && it.offered(a) } }
+            if (a.isFinishing || a.isDestroyed) return@launch
+            if (offered.isEmpty()) { Toasts.show(a, a.getString(R.string.better_none_left)); return@launch }
+            val tint = Themes.color(a, R.color.text_value)
+            Windows.pick(a, a.getString(when (kind) { CarButton.Kind.SWITCH -> R.string.better_add_switch; CarButton.Kind.STEPS -> R.string.better_add_steps; CarButton.Kind.ACTION -> R.string.better_add_action }),
+                offered.map { b -> a.getString(b.title) + (b.about?.let { " · " + a.getString(it) } ?: "") }, offered.map { a.getDrawable(it.icon) }, iconTint = offered.map { tint }) { add(offered[it]) }
+        }
+    }
+
+    // ── The car's buttons ──
+
+    /** What the buttons with a tile show. Off the main thread. */
+    fun read(): Map<CarButton, ShortcutTiles.Shown> = buttons.keys.toList().mapNotNull { b -> b.tile?.let { b to Shortcuts.readTile(a, it) } }.toMap()
+    fun show(read: Map<CarButton, ShortcutTiles.Shown>) { for ((b, s) in read) buttons[b]?.shown(ShortcutTiles.shown(b.tile!!, s)) }
+    fun render(s: VehicleState) { car = s; CabinRush.ended(s); paint() }
+    fun openings(gear: Int?, locked: Boolean?, open: Boolean) {
+        if (gear != this.gear || locked != this.locked || open != this.open) { this.gear = gear; this.locked = locked; this.open = open; buttons.values.forEach { it.drop() } }
+        paint()
+    }
+    fun shown(on: Boolean) { if (!on) buttons.values.forEach { it.drop() } }
+    private fun paint() = buttons.values.forEach { it.paint() }
+    private fun driving() = gear.let { it != null && it != ReadyState.GEAR_PARK } || (car.speedKmh ?: 0f) > 1f
+
+    /** One of them in the drawer: its button, what the car last said, and its question. */
+    internal inner class Held(private val b: CarButton) {
+        private val ask = AskTwice { paint() }
+        private var said: ShortcutTiles.Shown? = null
+        private var done = 0L
+        val tile: BetterTile = BetterTile(a, b.icon, a.getString(b.title), active = if (b == CarButton.HEAT) 0xFFC94F3D.toInt() else Better.BLUE, iconDp = 36, lines = 3) { touched() }
+
+        fun drop() = ask.drop()
+        fun shown(s: ShortcutTiles.Shown) {
+            // The question was about the other state
+            if (s.inverted != said?.inverted) ask.drop()
+            said = s; paint()
+        }
+
+        /** What a first touch asks; null: it acts at once. As the other drawers: unlocking, opening and turning off ask. */
+        private fun question(): Int? = when (b) {
+            CarButton.CAR_OFF -> R.string.better_car_off_ask
+            CarButton.DOORS -> R.string.hero_unlock_ask.takeIf { locked == true }
+            CarButton.PLUG -> R.string.hero_plug_ask.takeIf { said?.inverted == true }
+            CarButton.VENT -> R.string.hero_vent_ask.takeIf { !open && !CarWindows.moving }
+            CarButton.ESP -> R.string.better_car_off_ask.takeIf { said?.inverted == false }
+            else -> null
+        }
+
+        private fun usable(): Boolean = when (b) {
+            CarButton.CAR_OFF -> !driving()
+            CarButton.CHARGE -> VehicleState.isPlugged(car.chargeStatus) && !VehicleState.isDischargeMode(car.chargeStatus)
+            CarButton.V2L -> VehicleState.isDischarging(car) || VehicleState.isDischargeMode(car.chargeStatus)
+            else -> b.tile == null || said?.available != false
+        }
+
+        private fun touched() {
+            if (!usable()) {
+                Toasts.show(a, a.getString(when (b) { CarButton.CAR_OFF -> R.string.power_off_driving; CarButton.CHARGE -> R.string.better_not_plugged; CarButton.V2L -> R.string.better_no_v2l; else -> R.string.better_no_answer }))
+                return
+            }
+            ask.tap(ask = question() != null) { act(); paint() }
+        }
+
+        private fun act() {
+            val scope = a.lifecycleScope
+            if (b.tile != null) { ShortcutsPanel.touch(a, b.tile, said) { said = it; paint() }; return }
+            when (b) {
+                CarButton.AC -> CarBridge.toggleAc()
+                CarButton.FRONT_DEFROST -> CarBridge.toggleDefrostFront()
+                CarButton.AIR -> CarBridge.toggleRecirc()
+                CarButton.DOORS -> host.toggleDoors()
+                CarButton.LOCK -> if (locked != true) host.toggleDoors()
+                CarButton.CLOSE_UP -> { flash(); CarWindows.all(false, ORIGIN); if (locked != true) host.toggleDoors() }
+                CarButton.VENT -> if (CarWindows.moving) CarWindows.stopAll(ORIGIN) else if (open) CarWindows.all(false, ORIGIN) else CarWindows.moveTo(List(4) { KeeperDrawer.VENT }, ORIGIN)
+                CarButton.SHUT -> if (CarWindows.moving) CarWindows.stopAll(ORIGIN) else { flash(); CarWindows.all(false, ORIGIN) }
+                CarButton.CHARGE -> if (VehicleState.isChargingActive(car)) CarBridge.stopCharge() else CarBridge.startCharge()
+                CarButton.CAR_OFF -> host.powerOff()
+                CarButton.ANDROID -> CarButton.androidSettings(a)?.let { host.close(); a.startActivity(it) }
+                CarButton.COOL -> CabinRush.toggle(scope, 2)
+                CarButton.HEAT -> CabinRush.toggle(scope, 1)
+                CarButton.CLEAR -> CarRoutines.clear(scope, !CarRoutines.clear(car))
+                CarButton.COSY -> CarRoutines.cosy(a, scope, !CarRoutines.cosy(a, car))
+                CarButton.RANGE -> CarRoutines.range(scope)
+                CarButton.COMFORT_OFF -> { flash(); CarRoutines.comfortOff(a, scope) }
+                CarButton.KEEP -> if (keeping()) ClimateHold.stop("apps drawer") else { ClimateHold.start(a, KEEP_MIN, Prefs(a).climateHoldLockSec); ClimateHold.show(a) }
+                CarButton.SCREEN_OFF -> ShortcutTiles.act(a, ShortcutTiles.Tile.SCREEN, null)
+                else -> {}
+            }
+            this@AppsGridPopup.paint()
+        }
+
+        /** Nothing to read back: lit a moment, as an answer to the touch. */
+        private fun flash() { done = SystemClock.elapsedRealtime() + FLASH_MS; tile.view.postDelayed({ paint() }, FLASH_MS + 50) }
+        private fun keeping() = ClimateHold.status.value.let { it.phase != ClimateHold.Phase.IDLE && !it.finished }
+
+        fun paint() {
+            val name = a.getString(b.title); val s = said
+            var on = SystemClock.elapsedRealtime() < done; var words = name; var icon = b.icon
+            if (b.tile != null) {
+                on = ShortcutTiles.lit(b.tile, s); icon = ShortcutTiles.icon(b.tile, s)
+                if (b.kind == CarButton.Kind.STEPS && s?.available == true && s.state.isNotEmpty()) words = "$name\n${s.state}"
+                if (b == CarButton.PLUG && s?.available == true) words = a.getString(if (s.inverted) R.string.hero_plug_locked else R.string.hero_plug_unlocked)
+            } else when (b) {
+                CarButton.AC -> on = car.acOn == true && car.hvacOn == true
+                CarButton.FRONT_DEFROST -> on = car.defrostFront == true
+                CarButton.AIR -> {
+                    icon = if (car.recirc == 0) R.drawable.ic_air_recirc else R.drawable.ic_air_outside
+                    car.recirc?.let { words = name + "\n" + a.getString(when (it) { 0 -> R.string.hero_intake_inner; 1 -> R.string.hero_intake_fresh; else -> R.string.hero_intake_auto }) }
+                }
+                CarButton.DOORS -> { on = locked == true; locked?.let { words = a.getString(if (it) R.string.hero_locked else R.string.hero_unlocked) }; if (locked == false) icon = R.drawable.ic_sc_doors_open }
+                CarButton.LOCK -> on = locked == true
+                CarButton.VENT -> { on = open; words = a.getString(if (CarWindows.moving) R.string.hero_windows_stop else if (open) R.string.hero_windows_open else b.title) }
+                CarButton.SHUT -> if (CarWindows.moving) words = a.getString(R.string.hero_windows_stop)
+                CarButton.CHARGE -> { on = VehicleState.isChargingActive(car); words = a.getString(if (on) R.string.better_stop_charge else R.string.better_start_charge) }
+                CarButton.COOL -> on = CabinRush.most == 2
+                CarButton.HEAT -> on = CabinRush.most == 1
+                CarButton.CLEAR -> on = CarRoutines.clear(car)
+                CarButton.COSY -> on = CarRoutines.cosy(a, car)
+                CarButton.RANGE -> on = CarRoutines.range(car)
+                CarButton.KEEP -> on = keeping()
+                else -> {}
+            }
+            if (ask.asked) question()?.let { words = a.getString(it); on = false }
+            tile.paint(on, words, icon, asking = ask.asked)
+            // Still touched and held when greyed: it says why, and can be taken out
+            tile.view.alpha = if (usable()) 1f else .4f
+        }
+    }
+
+    private companion object { const val KEY = "better_apps"; const val SIZE = 24; const val ORIGIN = "apps drawer"; const val FLASH_MS = 1_200L; const val KEEP_MIN = 60 }
 }
 
 /** The battery and the charge, beside the see-through car. */
@@ -531,9 +698,6 @@ internal class KeeperDrawer(private val a: AppCompatActivity, private val host: 
     private var open = false
     private var locked: Boolean? = null
     private var available = true
-    /** 0 none, 1 heat, 2 cool. */
-    private var most = 0
-    private var mostAt = 0L
     // Opening asks for a second touch, closing does not
     private val ventAsk = AskTwice { paint() }
     private val lockAsk = AskTwice { paint() }
@@ -549,20 +713,11 @@ internal class KeeperDrawer(private val a: AppCompatActivity, private val host: 
     private fun tile(icon: Int, name: Int, active: Int = Better.BLUE, act: () -> Unit) = BetterTile(a, icon, a.getString(name), active, wide = true, sp = 18f, onClick = act)
 
     private fun most(which: Int) {
-        val on = most != which
-        most = if (on) which else 0; mostAt = SystemClock.elapsedRealtime()
-        a.lifecycleScope.launch(Dispatchers.IO) {
-            if (!on) { if (CarBridge.state.value.hvacOn == true) CarBridge.togglePower(); return@launch }
-            if (CarBridge.state.value.hvacOn != true) CarBridge.togglePower()
-            CarBridge.setTempSlot(if (which == 1) 16 else 0)
-            CarBridge.setFanLevel(VehicleState.FAN_MAX)
-            if (which == 1 && CarBridge.state.value.defrostFront != true) CarBridge.toggleDefrostFront()
-            if (which == 2 && CarBridge.state.value.acOn != true) CarBridge.toggleAc()
-        }
+        CabinRush.toggle(a.lifecycleScope, which)
         host.cabin(warm()); paint()
     }
 
-    fun warm(): Boolean? = when (most) { 1 -> true; 2 -> false; else -> null }
+    fun warm(): Boolean? = when (CabinRush.most) { 1 -> true; 2 -> false; else -> null }
 
     val view = panel(a, k).apply {
         addView(heading(a, k, R.string.better_keeper), k.lp(-1, k.dp(36)))
@@ -583,8 +738,8 @@ internal class KeeperDrawer(private val a: AppCompatActivity, private val host: 
     }
 
     fun render(s: VehicleState) {
-        // Off again by any other button, once the car had the time to come on
-        if (s.hvacOn == false && most != 0 && SystemClock.elapsedRealtime() - mostAt > 5_000) { most = 0; host.cabin(null); paint() }
+        if (CabinRush.ended(s)) host.cabin(null)
+        paint()
     }
 
     fun shown(on: Boolean) { if (!on) { ventAsk.drop(); lockAsk.drop() } }
@@ -596,10 +751,10 @@ internal class KeeperDrawer(private val a: AppCompatActivity, private val host: 
         val icon = if (locked == false) R.drawable.ic_sc_doors_open else R.drawable.ic_sc_doors
         if (lockAsk.asked) lock.paint(false, a.getString(R.string.hero_unlock_ask), icon, asking = true)
         else lock.paint(locked == true, a.getString(when (locked) { true -> R.string.hero_locked; false -> R.string.hero_unlocked; null -> R.string.better_lock }), icon)
-        heat.paint(most == 1); cool.paint(most == 2)
+        heat.paint(CabinRush.most == 1); cool.paint(CabinRush.most == 2)
     }
 
-    private companion object { const val ORIGIN = "keeper"; const val VENT = .12f }
+    companion object { private const val ORIGIN = "keeper"; internal const val VENT = .12f }
 }
 
 /** Where the music comes from, and the sound's settings. */

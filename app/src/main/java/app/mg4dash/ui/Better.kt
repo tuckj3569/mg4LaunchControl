@@ -120,12 +120,12 @@ internal object Better {
 /** A drawer's button: its picture, its name, blue (or [active]) when on. */
 internal class BetterTile(
     private val c: Context, icon: Int, name: CharSequence, private val active: Int = Better.BLUE, wide: Boolean = false, iconDp: Int = 28,
-    sp: Float = 16f, onClick: () -> Unit,
+    sp: Float = 16f, lines: Int = 2, onClick: () -> Unit,
 ) {
     private val k = Kit(c)
     private val image = Better.icon(c, icon)
     private val label = Better.text(c, name, sp, medium = true).apply {
-        gravity = if (wide) Gravity.START else Gravity.CENTER; maxLines = 2
+        gravity = if (wide) Gravity.START else Gravity.CENTER; maxLines = lines
     }
     private var iconNow = icon
     var on = false

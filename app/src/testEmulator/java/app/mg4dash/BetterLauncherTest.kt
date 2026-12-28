@@ -17,6 +17,8 @@ import app.mg4dash.showroom.TyreStatus
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.WheelPage
 import app.mg4dash.ui.BetterLauncherHost
+import app.mg4dash.ui.CarButton
+import app.mg4dash.ui.CarRoutines
 import app.mg4dash.ui.BetterPane
 import app.mg4dash.ui.EnergyDrawer
 import app.mg4dash.ui.HeroClimatePanel
@@ -205,6 +207,74 @@ class BetterLauncherTest {
         } finally { VehicleActivity.MOCK_GEAR = 1 }
     }
 
+    /** The car is read on another thread: waited for, not guessed. */
+    private fun until(what: String, seen: () -> Boolean) { repeat(100) { if (seen()) return; Thread.sleep(20); pass(100) }; throw AssertionError("never: $what") }
+
+    /** The Apps drawer with [b] in it, read once. */
+    private fun held(h: BetterLauncherHost, b: CarButton): app.mg4dash.ui.BetterTile {
+        h.open(BetterPane.APPS); h.apps.add(b); pass(300); h.apps.show(h.apps.read()); h.apps.render(CarBridge.state.value)
+        return h.apps.buttons.getValue(b).tile
+    }
+
+    @Test fun `every car button can be put in the drawer, is kept, and comes out again`() = home { _, h ->
+        h.open(BetterPane.APPS)
+        CarButton.values().take(20).forEach { h.apps.add(it) }
+        h.apps.refresh(); assertEquals(CarButton.values().take(20), h.apps.buttons.keys.toList())
+        h.apps.add(CarButton.values().first()); assertEquals("not twice", 20, h.apps.buttons.size)
+        for (b in CarButton.values()) { prefs.raw.edit().putString("better_apps", CarButton.line(b)).commit(); h.apps.refresh(); assertEquals(setOf(b), h.apps.buttons.keys) }
+        prefs.raw.edit().putString("better_apps", "car:GONE\nnonsense").commit(); h.apps.refresh(); assertTrue(h.apps.buttons.isEmpty())
+    }
+
+    @Test fun `the home starts with the buttons kept from before`() {
+        for (some in CarButton.values().toList().chunked(20)) {
+            prefs.raw.edit().putString("better_apps", some.joinToString("\n") { CarButton.line(it) }).commit()
+            home { _, h -> assertEquals(some, h.apps.buttons.keys.toList()); h.open(BetterPane.APPS); pass(1_000) }
+        }
+    }
+
+    @Test fun `ten one-tap actions at least`() = assertTrue(CarButton.values().count { it.kind == CarButton.Kind.ACTION } >= 10)
+
+    @Test fun `the drawer's car buttons ask before they unlock, open or turn off`() = home { a, h ->
+        try {
+            var doors = 0; var off = 0
+            h.doorToggleForTest = { doors++ }; h.powerOffForTest = { off++ }
+            CarBridge.testState { it.copy(speedKmh = 0f) }
+            val lock = held(h, CarButton.DOORS); until("locked") { h.apps.buttons.getValue(CarButton.DOORS).tile.on }
+            lock.view.performClick(); assertEquals("asks first", 0, doors); lock.view.performClick(); assertEquals(1, doors)
+            // Locking only: never unlocks
+            held(h, CarButton.LOCK).view.performClick(); assertEquals(1, doors)
+            VehicleActivity.MOCK_LOCKED = false; until("unlocked") { !h.apps.buttons.getValue(CarButton.LOCK).tile.on }
+            h.apps.buttons.getValue(CarButton.LOCK).tile.view.performClick(); assertEquals("locks at once", 2, doors)
+            val vent = held(h, CarButton.VENT); vent.view.performClick()
+            assertEquals(a.getString(R.string.hero_vent_ask), vent.said.toString())
+            h.home(); assertEquals("forgotten with the drawer", a.getString(R.string.better_vent), h.apps.buttons.getValue(CarButton.VENT).tile.said.toString())
+            val power = held(h, CarButton.CAR_OFF)
+            power.view.performClick(); assertEquals(0, off); power.view.performClick(); assertEquals(1, off)
+            // Out of P, or moving: refused at the first touch, and what was asked is forgotten
+            power.view.performClick(); VehicleActivity.MOCK_GEAR = 4; until("in D") { power.view.alpha < 1f }; power.view.performClick(); power.view.performClick(); assertEquals(1, off)
+            VehicleActivity.MOCK_GEAR = 1; until("in P") { power.view.alpha == 1f }; CarBridge.testState { it.copy(speedKmh = 30f) }; until("moving") { power.view.alpha < 1f }
+            power.view.performClick(); power.view.performClick(); assertEquals(1, off)
+        } finally { VehicleActivity.MOCK_GEAR = 1 }
+    }
+
+    @Test fun `a seat's button goes through its levels, a switch turns on and off`() = home { _, h ->
+        val seat = held(h, CarButton.SEAT_LEFT)
+        val levels = List(4) { seat.view.performClick(); pass(100); CarBridge.state.value.seatHeatL }
+        assertEquals(listOf(1, 0, 3, 2), levels)
+        val ac = held(h, CarButton.AC); assertTrue(ac.on)
+        ac.view.performClick(); pass(100); assertEquals(false, CarBridge.state.value.acOn); assertFalse(ac.on)
+    }
+
+    @Test fun `the actions reach their state whatever the car was in`() = home { _, h ->
+        // Off, 3, 2, 1, off: the car's own steps
+        for (now in 0..3) for (to in 0..3) { var v = now; repeat(CarRoutines.steps(now, to)) { v = (v + 3) % 4 }; assertEquals(to, v) }
+        fun run(b: CarButton) { held(h, b).view.performClick(); repeat(30) { Thread.sleep(100); pass(100) } }
+        run(CarButton.RANGE); CarBridge.state.value.let { assertEquals(2, it.driveMode); assertEquals(2, it.regenLevel) }
+        run(CarButton.CLEAR); CarBridge.state.value.let { assertEquals(true, it.defrostFront); assertEquals(true, it.defrostRear) }
+        run(CarButton.COMFORT_OFF); CarBridge.state.value.let { assertEquals(false, it.hvacOn); assertEquals(0, it.seatHeatL); assertEquals(0, it.seatHeatR); assertEquals(0, it.wheelHeat) }
+        run(CarButton.COSY); CarBridge.state.value.let { assertTrue(it.seatHeatL == 3 || it.seatHeatR == 3); assertEquals(1, it.wheelHeat) }
+    }
+
     @Test fun `a wheel button or another page opens its own drawer of the home`() {
         assertEquals(VehicleActivity.MODE_CLIMATE, WheelPage.CLIMATE.intent(ctx).getIntExtra(VehicleActivity.EXTRA_MODE, -1))
         assertEquals(VehicleActivity.MODE_VEHICLE, WheelPage.VEHICLE.intent(ctx).getIntExtra(VehicleActivity.EXTRA_MODE, -1))
@@ -275,4 +345,5 @@ class BetterLauncherTest {
         h.climate(true); h.climate.showOptions(); pass(200)
         assertTrue(ShadowDialog.getLatestDialog().isShowing); ShadowDialog.getLatestDialog().dismiss()
     }
+
 }

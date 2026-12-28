@@ -169,4 +169,35 @@
     <string name="better_car_off" translatable="false">Turn off car</string>
     <string name="better_car_off_ask" translatable="false">Tap to turn off</string>
     <string name="better_car_off_sent" translatable="false">Asked the car to turn off</string>
+    <string name="better_charging" translatable="false">Charging</string>
+    <string name="better_seat_left" translatable="false">Left seat</string>
+    <string name="better_seat_right" translatable="false">Right seat</string>
+    <string name="better_air_intake" translatable="false">Air intake</string>
+    <string name="better_android" translatable="false">Android settings</string>
+    <string name="better_rapid_cool" translatable="false">Rapid cool</string>
+    <string name="better_rapid_heat" translatable="false">Rapid heat</string>
+    <string name="better_lock_car" translatable="false">Lock car</string>
+    <string name="better_close_up" translatable="false">Lock and close</string>
+    <string name="better_clear" translatable="false">Clear windscreen</string>
+    <string name="better_cosy" translatable="false">Warm me up</string>
+    <string name="better_range" translatable="false">Range saver</string>
+    <string name="better_comfort_off" translatable="false">Comfort off</string>
+    <string name="better_keep" translatable="false">Keep climate 1 h</string>
+    <string name="better_about_off" translatable="false">in Park only, second tap</string>
+    <string name="better_about_cool" translatable="false">coldest, full fan, A/C on</string>
+    <string name="better_about_heat" translatable="false">hottest, full fan, windscreen</string>
+    <string name="better_about_close_up" translatable="false">closes the windows, locks the doors</string>
+    <string name="better_about_vent" translatable="false">opens them a little, second tap</string>
+    <string name="better_about_clear" translatable="false">front and rear defrost</string>
+    <string name="better_about_cosy" translatable="false">driver\'s seat on high, heated wheel</string>
+    <string name="better_about_range" translatable="false">Eco mode, high regeneration</string>
+    <string name="better_about_comfort_off" translatable="false">climate, seats and wheel off</string>
+    <string name="better_about_keep" translatable="false">stays on when you leave, doors locked</string>
+    <string name="better_add_app" translatable="false">App</string>
+    <string name="better_add_switch" translatable="false">On / off button</string>
+    <string name="better_add_steps" translatable="false">Button that steps through levels</string>
+    <string name="better_add_action" translatable="false">One-tap action</string>
+    <string name="better_none_left" translatable="false">Everything this car offers is already here</string>
+    <string name="better_no_v2l" translatable="false">No V2L adapter plugged in</string>
+    <string name="better_no_answer" translatable="false">The car does not answer for this now</string>
 </resources>
