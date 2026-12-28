@@ -200,4 +200,13 @@
     <string name="better_none_left" translatable="false">Everything this car offers is already here</string>
     <string name="better_no_v2l" translatable="false">No V2L adapter plugged in</string>
     <string name="better_no_answer" translatable="false">The car does not answer for this now</string>
+    <string name="better_perf" translatable="false">Performance</string>
+    <string name="better_perf_show" translatable="false">Show FPS, CPU, GPU and RAM</string>
+    <string name="better_perf_about" translatable="false">A small line at the top right of the home screen, read once a second. FPS counts the pictures of the 3D car: it is drawn only when something moves. n/a: this head unit does not give the figure to apps.</string>
+    <string name="better_perf_fps" translatable="false">FPS</string>
+    <string name="better_perf_cpu" translatable="false">CPU</string>
+    <string name="better_perf_gpu" translatable="false">GPU</string>
+    <string name="better_perf_ram" translatable="false">RAM</string>
+    <string name="better_perf_still" translatable="false">idle</string>
+    <string name="better_perf_none" translatable="false">n/a</string>
 </resources>

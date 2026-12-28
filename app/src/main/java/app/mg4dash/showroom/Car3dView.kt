@@ -641,6 +641,7 @@ internal class Car3dDrawer(private val context: Context, private val opaque: Boo
             if (next.compareAndSet(null, shot)) handler.post(::render)
             return
         }
+        app.mg4dash.system.HeadPerf.pictures++
         lost = 0
         // Then once more: nothing may move for a long time, and the last picture has to be the right one
         if ((realW != w || realH != h) && again < MOST_AGAIN) { again++; if (next.compareAndSet(null, shot)) handler.post(::render) } else again = 0

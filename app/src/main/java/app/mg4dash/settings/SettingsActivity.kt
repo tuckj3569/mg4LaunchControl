@@ -313,6 +313,11 @@ class SettingsActivity : AppCompatActivity() {
         brightnessSetting(bright)
         tab.advancedLast(bright)
 
+        val perf = panel(tab.right, getString(R.string.better_perf))
+        toggle(perf, R.string.better_perf_show, R.string.better_perf_about, { prefs.raw.getBoolean(app.mg4dash.system.HeadPerf.KEY, false) }) {
+            prefs.raw.edit().putBoolean(app.mg4dash.system.HeadPerf.KEY, it).apply()
+        }
+
         val start = panel(tab.right, getString(R.string.st_at_startup))
         pictureRow(start, app.mg4dash.system.Backgrounds.Kind.SPLASH, R.string.bg_splash)
         val sound = app.mg4dash.sound.SoundTriggerSettings

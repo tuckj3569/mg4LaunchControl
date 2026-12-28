@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.mg4dash.R
 import app.mg4dash.car.VehicleState
 import app.mg4dash.energy.ChargeLimit
+import app.mg4dash.system.HeadPerf
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.TrueSocStore
 import app.mg4dash.system.Units
@@ -42,13 +43,28 @@ internal class BetterTopBar(private val a: AppCompatActivity, openEnergy: () -> 
     private val clock = Better.text(a, "", 34f, medium = true)
     private val connections = ConnectionRow(a)
 
+    /** FPS, CPU, GPU and RAM, when asked for in Settings; gone otherwise. */
+    internal val perf = Better.text(a, "", 16f, Better.TEXT, medium = true).apply {
+        visibility = View.GONE; background = Better.shape(a, Better.PILL, 12); setPadding(k.dp(12), k.dp(6), k.dp(12), k.dp(6))
+    }
+
+    fun perf(n: HeadPerf.Now?) {
+        perf.visibility = if (n == null) View.GONE else View.VISIBLE
+        n ?: return
+        fun said(name: Int, value: String?) = a.getString(name) + " " + (value ?: if (n.first) "…" else a.getString(R.string.better_perf_none))
+        perf.text = listOf(
+            said(R.string.better_perf_fps, n.fps?.let { if (it == 0) a.getString(R.string.better_perf_still) else "$it" }),
+            said(R.string.better_perf_cpu, n.cpu?.let { "$it %" }), said(R.string.better_perf_gpu, n.gpu?.let { "$it %" }),
+            said(R.string.better_perf_ram, n.ramUsed?.let { "${HeadPerf.gb(it)} / ${HeadPerf.gb(n.ramTotal!!)} GB" })).joinToString("  ·  ")
+    }
+
     val view = FrameLayout(a).apply {
         // MG's fog light button, when it is there, is over the left corner
         val left = if (Dock.fogShown(a)) maxOf(Better.SIDE, Kit.fogSafeDp(a)) else Better.SIDE
         addView(battery, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.TOP).apply { leftMargin = k.dp(left); topMargin = k.dp(14) })
         addView(k.row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(inside, k.lp(-2, -2)); addView(outside, k.lp(-2, -2, l = 18)); addView(clock, k.lp(-2, -2, l = 24)); addView(connections, k.lp(-2, -2, l = 14))
+            addView(perf, k.lp(-2, -2, r = 18)); addView(inside, k.lp(-2, -2)); addView(outside, k.lp(-2, -2, l = 18)); addView(clock, k.lp(-2, -2, l = 24)); addView(connections, k.lp(-2, -2, l = 14))
         }, FrameLayout.LayoutParams(-2, k.dp(56), Gravity.END or Gravity.TOP).apply { rightMargin = k.dp(Better.SIDE); topMargin = k.dp(10) })
     }
 

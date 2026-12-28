@@ -29,6 +29,7 @@ import app.mg4dash.showroom.CarMotion
 import app.mg4dash.showroom.PlugState
 import app.mg4dash.showroom.StyleWindow
 import app.mg4dash.showroom.TyreStatus
+import app.mg4dash.system.HeadPerf
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.TrueSocStore
 import app.mg4dash.system.Units
@@ -265,6 +266,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                     launch { while (true) { power(); delay(500) } }
                     launch { while (true) { if (pane == BetterPane.ENERGY) energy.props(withContext(Dispatchers.IO) { energy.read() }); delay(1_500) } }
                     launch { while (true) { if (pane == BetterPane.APPS) apps.show(withContext(Dispatchers.IO) { apps.read() }); delay(700) } }
+                    launch { performance() }
                     launch { motion() }
                     while (true) { around(); delay(POLL_MS) }
                 } finally {
@@ -290,6 +292,13 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         if (now == behind) return
         behind = now
         aim(true)
+    }
+
+    /** The readout in the corner: read only while it is wanted and the launcher is on the screen. */
+    private suspend fun performance() {
+        if (!prefs.raw.getBoolean(HeadPerf.KEY, false)) { top.perf(null); return }
+        val perf = HeadPerf()
+        while (true) { top.perf(withContext(Dispatchers.IO) { perf.read(android.os.SystemClock.elapsedRealtime()) }); delay(1_000) }
     }
 
     private class Reading(val gun: Boolean?, val kw: Float?)

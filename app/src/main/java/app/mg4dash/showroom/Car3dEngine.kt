@@ -162,6 +162,7 @@ internal object Car3dEngine {
             return
         }
         lost = 0
+        app.mg4dash.system.HeadPerf.pictures++
         if ((realW != w || realH != h) && again < 5) {
             again++
             if (next.compareAndSet(null, shot)) handler?.post(::render)
