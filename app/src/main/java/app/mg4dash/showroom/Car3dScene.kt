@@ -51,6 +51,8 @@ internal class Car3dShot(
         val road: Float = 0f, val roadAlpha: Float = 0f, val power: Float = 0f, val phase: Float = 0f,
         val head: Boolean = false, val tail: Float = 0f, val left: Boolean = false, val right: Boolean = false,
         val soc: Float = 0f, val mode: Int = 0, val paint: FloatArray? = null,
+        /** How much of the charge's bar shows: it goes as the X-ray car comes. */
+        val bar: Float = 1f,
     )
 
     /** The climate running: [warm] or cool, optional airflow, defrost and seat/wheel heat glows. */
@@ -189,22 +191,24 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         val places = places(car, s)
         val x = s.xray; val within = inside
         val mix = if (x != null && within != null) s.xrayMix.coerceIn(0f, 1f) else 0f
-        if (mix >= .99f && x != null && within != null) { xray(x, s, within, sight, eye, places, 1f); return }
-        if (mix > .01f && x != null && within != null) {
-            // Smooth cross-dissolve: glowing internals + Fresnel shell underneath, solid body fading over them
-            xray(x, s, within, sight, eye, places, mix)
-        }
-        val bodyAlpha = 1f - mix
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL)
-        if (mix > .01f) {
-            GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glDepthMask(false)
-        } else {
-            GLES20.glDepthMask(true)
-            GLES20.glDisable(GLES20.GL_BLEND)
-        }
+        if (mix >= .995f && x != null && within != null) { xray(x, s, within, sight, eye, places); return }
+        // One picture fading over the other: the whole X-ray car, then the solid one over it, as see-through as [mix] says
+        val fading = mix > .005f && x != null && within != null
+        if (fading) xray(x!!, s, within!!, sight, eye, places, halos = false)
+        val bodyAlpha = if (fading) 1f - mix else 1f
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
         body.use()
         body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2])
+        if (fading) {
+            // Its depth alone first: then only what is nearest fades, never the seats and the far doors through the near ones
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+            GLES20.glColorMask(false, false, false, false)
+            parts(car, body, sight, places) { use, _ -> use == Car3dModel.Use.PAINT || use == Car3dModel.Use.ROOF || use == Car3dModel.Use.PARTS }
+            GLES20.glColorMask(true, true, true, true)
+            GLES20.glDepthMask(false)
+            GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        }
         body.set("uLens", 0f); body.set("uCoat", s.coat); body.set("uAlpha", bodyAlpha)
         parts(car, body, sight, places) { use, _ ->
             when (use) {
@@ -215,6 +219,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             }
             true
         }
+        // Solid in both pictures
+        GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
         s.cable?.let { cable(it, sight) }
 
         // The lamps lit, on the still ones; then the covers over them
@@ -244,18 +250,18 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         parts(car, lamp, sight, places) { use, part ->
             val share = THROUGH[part.name]
             val c = if (share != null && use.light) lit(use, part.name, s) else null
-            if (c != null) { lamp.set("uGlow", c[0], c[1], c[2]); lamp.set("uShare", share!!) }
+            if (c != null) { lamp.set("uGlow", c[0], c[1], c[2]); lamp.set("uShare", share!! * bodyAlpha) }
             c != null
         }
         halos(s, sight, eye, places)
-        s.cabin?.let { cabin(it, s, sight) }
+        s.cabin?.let { cabin(it, s, sight, bodyAlpha) }
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     // ── The X-ray car ──
 
     /** What is inside first, as solid things; then the shells over it, light added to light: whatever their order. */
-    private fun xray(x: Car3dShot.Xray, s: Car3dShot, within: Mesh, sight: FloatArray, eye: FloatArray, places: List<FloatArray>, mix: Float = 1f) {
+    private fun xray(x: Car3dShot.Xray, s: Car3dShot, within: Mesh, sight: FloatArray, eye: FloatArray, places: List<FloatArray>, halos: Boolean = true) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST); GLES20.glDepthFunc(GLES20.GL_LEQUAL); GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
         val insides = places(within, s)
@@ -301,8 +307,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         shell.set("uUnit", model.unit); shell.set("uEye", eye[0], eye[1], eye[2])
         parts(within, shell, sight, insides) { use, _ ->
             when (use) {
-                Car3dModel.Use.HOUSING -> { shell.set("uHue", .60f * mix, .80f * mix, 1f * mix); shell.set("uRim", .015f, .30f) }
-                Car3dModel.Use.FRAME -> { shell.set("uHue", .55f * mix, .92f * mix, .97f * mix); shell.set("uRim", .07f, .34f) }
+                Car3dModel.Use.HOUSING -> { shell.set("uHue", .60f, .80f, 1f); shell.set("uRim", .015f, .30f) }
+                Car3dModel.Use.FRAME -> { shell.set("uHue", .55f, .92f, .97f); shell.set("uRim", .07f, .34f) }
                 else -> return@parts false
             }
             true
@@ -310,14 +316,14 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         parts(car, shell, sight, places) { use, part ->
             when {
                 part.name.endsWith("_caliper") || use.light -> return@parts false
-                part.name.startsWith("window_") || use == Car3dModel.Use.FRONT_LENS || use == Car3dModel.Use.REAR_LENS -> { shell.set("uHue", .50f * mix, .78f * mix, 1f * mix); shell.set("uRim", .012f, .26f) }
-                use != Car3dModel.Use.PARTS -> { shell.set("uHue", .30f * mix, .62f * mix, 1f * mix); shell.set("uRim", .022f, .62f) }
-                part.name in WHEELS -> { shell.set("uHue", .42f * mix, .68f * mix, 1f * mix); shell.set("uRim", .008f, .20f) }
-                else -> { shell.set("uHue", .36f * mix, .62f * mix, 1f * mix); shell.set("uRim", .004f, .13f) }
+                part.name.startsWith("window_") || use == Car3dModel.Use.FRONT_LENS || use == Car3dModel.Use.REAR_LENS -> { shell.set("uHue", .50f, .78f, 1f); shell.set("uRim", .012f, .26f) }
+                use != Car3dModel.Use.PARTS -> { shell.set("uHue", .30f, .62f, 1f); shell.set("uRim", .022f, .62f) }
+                part.name in WHEELS -> { shell.set("uHue", .42f, .68f, 1f); shell.set("uRim", .008f, .20f) }
+                else -> { shell.set("uHue", .36f, .62f, 1f); shell.set("uRim", .004f, .13f) }
             }
             true
         }
-        halos(s, sight, eye, places)
+        if (halos) halos(s, sight, eye, places)
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_DEPTH_TEST); GLES20.glDisable(GLES20.GL_BLEND)
     }
 
@@ -479,12 +485,12 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         stage.set("uRoad", f.road, f.roadAlpha)
         stage.set("uPower", f.power, f.phase)
         stage.set("uLamps", if (f.head) 1f else 0f, f.tail, if (f.left) 1f else 0f, if (f.right) 1f else 0f)
-        stage.set("uBar", f.soc, f.mode.toFloat(), f.phase)
+        stage.set("uBar", f.soc, f.mode.toFloat(), f.phase); stage.set("uBarShare", f.bar)
         f.paint.let { if (it == null) stage.set("uPaint", 0f, 0f, 0f) else stage.set("uPaint", sqrt(it[0]), sqrt(it[1]), sqrt(it[2])) }
         square()
     }
 
-    private fun cabin(c: Car3dShot.Cabin, s: Car3dShot, sight: FloatArray) {
+    private fun cabin(c: Car3dShot.Cabin, s: Car3dShot, sight: FloatArray, share: Float) {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
         halo.use(); halo.matrix("uSight", sight)
@@ -493,7 +499,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             halo.set("uAt", x, y, z)
             halo.set("uAcross", across[0] * wide, across[1] * wide, across[2] * wide)
             halo.set("uUp", up[0] * tall, up[1] * tall, up[2] * tall)
-            halo.set("uGlow", r, g, b)
+            halo.set("uGlow", r * share, g * share, b * share)
             square()
         }
         val p = c.power.coerceIn(0f, 1f)
@@ -771,7 +777,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             precision mediump float;
             #endif
             varying vec2 vP;
-            uniform float uHalf; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform vec3 uPaint;
+            uniform float uHalf; uniform vec2 uRoad; uniform vec2 uPower; uniform vec4 uLamps; uniform vec3 uBar; uniform float uBarShare; uniform vec3 uPaint;
             float band(float v, float at, float wide) { return 1.0 - smoothstep(wide * 0.4, wide, abs(v - at)); }
             void main() {
                 float x = vP.x * uHalf; float z = -vP.y * uHalf; float ax = abs(x);
@@ -812,8 +818,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                     vec3 hue = uBar.y < 1.5 ? vec3(0.20, 0.83, 0.55) : vec3(1.0, 0.62, 0.20);
                     float lit = step(along, uBar.x);
                     float run = 0.75 + 0.25 * sin((along * 3.0 + (uBar.y < 1.5 ? -uBar.z : uBar.z)) * 6.2832);
-                    c += track * mix(vec3(0.10), hue * run, lit);
-                    c += hue * 0.10 * (1.0 - smoothstep(0.6, 1.5, ax)) * (1.0 - smoothstep(1.0, 1.7, abs(z)));
+                    c += track * mix(vec3(0.10), hue * run, lit) * uBarShare;
+                    c += hue * 0.10 * uBarShare * (1.0 - smoothstep(0.6, 1.5, ax)) * (1.0 - smoothstep(1.0, 1.7, abs(z)));
                 }
                 gl_FragColor = vec4(c * fade, 0.0);
             }"""

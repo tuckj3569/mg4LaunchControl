@@ -46,6 +46,7 @@ class CarSimReceiver : BroadcastReceiver() {
         if (intent.hasExtra("dc")) EnergyActivity.MOCK_DC_PLUG = intent.getBooleanExtra("dc", false)
         if (intent.hasExtra("volts")) CarProps.setInt(CarProps.ONBD_CHRG_AC_VOL, Math.round(intent.getFloatExtra("volts", 0f)), "sim mains")
         if (intent.hasExtra("amps")) CarProps.setInt(CarProps.ONBD_CHRG_AC_CRNT, Math.round(intent.getFloatExtra("amps", 0f)), "sim mains")
+        if (intent.hasExtra("mix")) Car3dView.debugMix = intent.getFloatExtra("mix", -1f).takeIf { it >= 0f }
         if (intent.hasExtra("callbanner")) app.mg4dash.ui.GlobalCallBanner.fitsForTest = intent.getBooleanExtra("callbanner", false)
         CarBridge.testState { s ->
             val charge = intent.getIntExtra("charge", s.chargeStatus ?: 0)

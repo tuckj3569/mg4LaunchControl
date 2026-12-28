@@ -431,7 +431,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
             if (power != 0f) phase = (phase + dt * (.5f + abs(power))) % 1f
             if (plug?.flowing == true) phase = (phase + dt * .4f) % 1f
         }
-        val xrayTarget = if (xrayMode) 1f else 0f
+        val xrayTarget = debugMix ?: if (xrayMode) 1f else 0f
         if (xrayMix != xrayTarget) {
             xrayMix += (xrayTarget - xrayMix) * (1 - exp(-dt * 9f))
             if (abs(xrayMix - xrayTarget) < 5e-3f) xrayMix = xrayTarget else busy = true
@@ -450,9 +450,11 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         val left = hazard || lit && signal != CarMotion.Signal.RIGHT
         val right = hazard || lit && signal != CarMotion.Signal.LEFT
         val connected = plug?.takeIf { it.connected == true }
-        val showXray = xrayMix > .01f
+        val showXray = xrayMix > .005f
+        // The floor goes with the car over it, never at once: the colour it throws, the charge's bar
+        val floorPaint = if (!showXray) look.paint else FloatArray(3) { look.paint[it] + (SHELL[it] - look.paint[it]) * xrayMix }
         val fx = if (!hero) null else Car3dShot.FloorFx(road, roadAlpha, power, phase, lightsOn, if (braking) 1f else if (lightsOn) .4f else 0f,
-            left, right, soc, if (connected == null || showXray) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, if (showXray) SHELL else look.paint)
+            left, right, soc, if (connected == null) 0 else if (connected.mode == PlugMode.V2L) 2 else 1, floorPaint, 1f - xrayMix)
         val liveCabin = cabin?.let { c ->
             Car3dShot.Cabin(c.warm, c.power, cabinPhase, c.face, c.feet, c.screen, c.defrostFront, c.defrostRear, c.seatL, c.seatR, c.wheelHeat, c.rhd)
         }
@@ -529,6 +531,8 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
 
     internal companion object {
         const val TAG = "Car3d"
+        /** Emulator only: the change to the X-ray car held part of the way (0 to 1). */
+        @Volatile internal var debugMix: Float? = null
         private const val CHARGE = 0x3DDC84
         private const val V2L = 0xFF9F43
         /** Across the whole view: a little more than half a turn. */

@@ -115,6 +115,25 @@ class HeroEnergyTest {
         }
     }
 
+    @Test fun `from see-through to solid the floor goes with the car, nothing at once`() {
+        val v = Car3dView(RuntimeEnvironment.getApplication(), onTop = false)
+        v.placeHero(Car3dCamera.heroFront(1100f, 320f, 1200f, 620f), animate = false)
+        v.plug(app.mg4dash.showroom.PlugState.from(VehicleState(chargeStatus = 1, chargeCtrl = 1)))
+        for (seeThrough in listOf(true, false)) {
+            v.xrayMode = seeThrough
+            var last = v.shot(0L).floorFx!!; var steps = 0
+            while (v.shot(0L).xrayMix != (if (seeThrough) 1f else 0f) && steps++ < 200) {
+                v.advance(1 / 60f)
+                val now = v.shot(0L).floorFx!!
+                assertEquals("the bar is always there, only fainter", 1, now.mode)
+                assertEquals(last.bar, now.bar, .16f)
+                for (c in 0..2) assertEquals(last.paint!![c], now.paint!![c], .1f)
+                last = now
+            }
+            assertEquals(if (seeThrough) 0f else 1f, last.bar, .001f)
+        }
+    }
+
     @Test fun `driving, the battery's power goes to the wheels`() {
         car(0, 60, 50f)
         page { a, hero ->
