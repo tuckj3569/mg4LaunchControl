@@ -106,7 +106,7 @@ class EnergyActivity : PageActivity() {
     private lateinit var consTotal: TextView
     private lateinit var legend: LinearLayout
     /** The bar at the bottom: the page is shorter, the consumption panel tighter. */
-    private val bottomDock by lazy { !app.mg4dash.ui.Dock.vertical(this) }
+    private val bottomDock = false
     /** The legend's lines shown (names) and their figures, kept from one refresh to the next. */
     private var legendNames: List<String>? = null
     private val legendValues = ArrayList<TextView>()
@@ -321,7 +321,6 @@ class EnergyActivity : PageActivity() {
 
     private fun buildHero() {
         board = SimpleBoard(this)
-        header.visibility = View.GONE
         listOf(action, heating, gunLock, schedule, finish, v2lAction).forEach {
             it.titleSpacing = 0f
             it.setPadding(kit.dp(12), 0, kit.dp(12), 0)
@@ -342,7 +341,6 @@ class EnergyActivity : PageActivity() {
             if (VehicleState.isDischargeMode(CarBridge.state.value.chargeStatus)) showV2l() else hero?.openPage(R.string.vh_charge)
         }
         chargesBox = buildCharges()
-        val topBar = app.mg4dash.ui.HeroTopBar(this, app.mg4dash.ui.HeroTopBar.Tab.GAUGES)
         val pages = listOf(
             app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_bolt, R.string.vh_charge, simpleCharge(), R.string.hero_tab_charge),
             app.mg4dash.ui.HeroBoard.Page(R.drawable.ic_calendar, R.string.simple_schedule, simpleSchedule(), R.string.hero_tab_sched),
@@ -362,7 +360,7 @@ class EnergyActivity : PageActivity() {
             }, kit.lp(-2, -2))
             addView(power, kit.lp(-2, -2, t = 6))
         }
-        hero = app.mg4dash.ui.HeroBoard(this, scene, pages, under, underDp = 86, top = topBar.view).also {
+        hero = app.mg4dash.ui.HeroBoard(this, scene, pages, under, underDp = 86).also {
             it.opened = { showCharges(it.pages[it.index].title == R.string.chg_tab) }
         }
         hero!!.mount(body)
@@ -479,7 +477,7 @@ class EnergyActivity : PageActivity() {
                 else -> "AC"
             }
             val kwPart = absKw?.let { "${String.format(Locale.getDefault(), "%.1f", it)} kW" }
-            val etaPart = s.chargeRemainMin?.takeIf { VehicleState.isCharging(s.chargeStatus) && it in 1..2000 }?.let { "${it / 60}h${"%02d".format(it % 60)}" }
+            val etaPart = s.chargeRemainMin?.takeIf { VehicleState.isCharging(s.chargeStatus) && it in 1..2000 }?.let { getString(R.string.cc_dur_hm, it / 60, it % 60) }
             listOfNotNull(prefix, kwPart, etaPart).joinToString(" · ")
         }
         val portAccent = when {
@@ -762,13 +760,9 @@ class EnergyActivity : PageActivity() {
         }
         showBattery()
         batteryHint.setOnClickListener { app.mg4dash.cards.CardWindows.battery(this) { showBattery(); carScaleTitles() } }
-        // Side bar: under the car, where there is room for it. Bottom bar: beside the charge current's title, or with
-        // the charge limit's column (the current's one then too narrow) a line of its own above both
-        if (app.mg4dash.ui.Dock.vertical(this)) {
-            center.addView(batteryHint, android.widget.FrameLayout.LayoutParams(-2, -2)); carHint = batteryHint
-            batteryHint.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) center.post { placeCar(center, bottom) } }
-        } else if (limitBuilt) bottom.addView(batteryHint, bottom.indexOfChild(chips), kit.lp(-2, -2, t = 10).apply { gravity = Gravity.END })
-        else curHead.addView(batteryHint, kit.lp(-2, -2, l = 12))
+        // Under the car, where there is room for it
+        center.addView(batteryHint, android.widget.FrameLayout.LayoutParams(-2, -2)); carHint = batteryHint
+        batteryHint.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) center.post { placeCar(center, bottom) } }
         center.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob -> if (r - l != or_ - ol || b - t != ob - ot) center.post { placeCar(center, bottom) } }
         // The actions change height (V2L box, limit row): the car is fitted again
         bottom.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (t != ot || b - t != ob - ot) center.post { placeCar(center, bottom) } }

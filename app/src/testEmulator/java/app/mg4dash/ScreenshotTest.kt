@@ -793,28 +793,6 @@ class ScreenshotTest {
         shoot(MainActivity::class.java, "home_map_layout_shortcuts_state.png")
     }
 
-    /** Cards' edit mode (#97), opened by a pinch: Map layout, web app on. */
-    @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun editCardsMapLayout() {
-        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit()
-            .putInt("home_style", 2).putString("wc_map", "map,consumption,shortcuts,web").putString("web_url", "http://homeassistant.local:8123/mg4").apply()
-        editCards("edit_cards_map.png")
-    }
-
-    /** README: the Full layout's edit mode in English, the Trip card not ticked. */
-    @Test fun editCardsReadme() {
-        cardsOf("full", "tl=climate;tc=map,consumption,shortcuts;tr=media;bl=energy;bc=hourly,daily;br=power,phone,driving")
-        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit()
-            .putInt("home_style", 0).apply()
-        editCards("edit_cards.png")
-    }
-
-    /** Same in the Full layout: weather, bottom right widget and map widget. */
-    @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun editCardsFullLayout() {
-        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit()
-            .putInt("home_style", 0).apply()
-        editCards("edit_cards_full.png")
-    }
-
     /** Detached web app window (#98): no border at rest; "Move / resize" shows its frame, handles and the hint with OK. */
     @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun webWindowDetached() {
         org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit()
@@ -921,19 +899,6 @@ class ScreenshotTest {
         org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit()
             .putInt("home_style", 2).putString("wc_map", "map,consumption,shortcuts,web").putInt("home_widget", 3).apply()
         shoot(MainActivity::class.java, "home_map_layout_web.png")
-    }
-
-    private fun editCards(name: String) {
-        val sp = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE)
-        if (!sp.contains("theme_mode")) sp.edit().putInt("theme_mode", 1).commit()
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-        // Laid out first: the edit mode places its boxes over the widgets
-        save(activity.window.decorView, "tmp_$name")
-        activity.editCards()
-        repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-        save(activity.window.decorView, name)
-        File("build/screenshots/tmp_$name").delete()
     }
 
     @Test fun vehicleSoh() {
@@ -1062,25 +1027,6 @@ class ScreenshotTest {
         app.mg4dash.shortcuts.PhoneFavorites.chooseCount(activity) {}
         repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
         save(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, "phone_fav_count_dialog.png")
-    }
-
-    /** Tutorial: animated Music step (swipe up / down then left / right), frames for a GIF. */
-    @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun tutorialSwipeFrames() {
-        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit().putInt("theme_mode", 1).commit()
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-        app.mg4dash.ui.Tutorial.show(activity, app.mg4dash.ui.Tutorial.musicStep(activity))
-        val dir = File("build/screenshots").apply { mkdirs() }
-        val fps = 20; val frames = 132
-        java.io.DataOutputStream(File(dir, "tuto_swipe.rgb").outputStream().buffered()).use { out ->
-            out.writeInt(960); out.writeInt(360); out.writeInt(frames); out.writeInt(100 / fps)
-            for (f in 0 until frames) {
-                shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
-                val big = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888); activity.window.decorView.draw(Canvas(big))
-                val small = Bitmap.createScaledBitmap(big, 960, 360, true)
-                val px = IntArray(960 * 360); small.getPixels(px, 0, 960, 0, 0, 960, 360); px.forEach { out.writeInt(it) }
-            }
-        }
     }
 
     /** Gesture tutorial: a few steps, in French. */
@@ -1672,74 +1618,6 @@ class ScreenshotTest {
             saveOver(act.window.decorView, panel, (1920 - 1100) / 2, 40, 1100, "final/driving_all_${if (mode == 1) "dark" else "light"}.png")
             dlg.dismiss()
         }
-    }
-
-    @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun layoutEditorFinal() {
-        File("build/screenshots/final").mkdirs()
-        for ((mode, layout) in listOf(1 to HL.FULL, 2 to HL.FULL, 2 to HL.SQUARE_LEFT, 1 to HL.BAND_BOTTOM)) {
-            val act = layoutHome(layout, null, mode)
-            act.editCards()
-            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-            save(act.window.decorView, "final/edit_${layout.key}_${if (mode == 1) "dark" else "light"}.png")
-        }
-        // Bottom bar: the hint and the three buttons over it, the layout menu opened above them
-        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit().putBoolean("vertical_dock", false).commit()
-        for (mode in listOf(2, 1)) {
-            val act = layoutHome(HL.MAP, null, mode)
-            act.editCards()
-            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-            save(act.window.decorView, "final/edit_bottom_${if (mode == 1) "dark" else "light"}.png")
-            app.mg4dash.ui.LayoutPicker.show(act, act.window.decorView, HL.MAP) {}
-            val pop = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).latestPopupWindow
-            saveOver(act.window.decorView, pop.contentView, (1920 - 880) / 2, 150, 880, "final/edit_bottom_menu_${if (mode == 1) "dark" else "light"}.png")
-            pop.dismiss()
-        }
-    }
-
-    /** Pinch mode v2: every widget of each place, the media alone in its place, the options of the widgets ticked. */
-    @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun pinchV2() {
-        File("build/screenshots/pinch_v2").mkdirs()
-        val shots = listOf(
-            Triple(1, HL.FULL, null), Triple(2, HL.FULL, null),
-            // The climate swiped with the map in the middle place, the media alone on the right
-            Triple(2, HL.FULL, "tl=web,trips;tc=map,climate,consumption;tr=media;bl=energy;bc=hourly,daily;br=trip,power,phone"),
-            Triple(1, HL.MAP_CENTER, null),
-        )
-        // The last trips in the tall place: more trips listed
-        seedTrips()
-        for (mode in listOf(1, 2)) {
-            org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit().putString("slot_now_map_center_c", "trips").commit()
-            val act = layoutHome(HL.MAP_CENTER, "tl=hourly,daily;bl=climate;c=trips,map;tr=media;br=energy,trip,power,phone", mode)
-            seedTrips()
-            ((MainActivity::class.java.getDeclaredField("homeCards").apply { isAccessible = true }.get(act) as Map<*, *>)[app.mg4dash.ui.HomeSlots.Card.TRIPS] as app.mg4dash.ui.TripsCard).show()
-            save(act.window.decorView, "pinch_v2/trips_tall_${if (mode == 1) "dark" else "light"}.png")
-        }
-        shots.forEachIndexed { i, (mode, layout, slots) ->
-            val act = layoutHome(layout, slots, mode)
-            act.editCards()
-            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-            save(act.window.decorView, "pinch_v2/${i + 1}_${layout.key}_${if (mode == 1) "dark" else "light"}.png")
-        }
-    }
-
-    /** The accent chosen in Settings › Look on the edit mode, the Driving card and the layout menu: blue (0) and orange (4). */
-    @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun accentFinal() {
-        File("build/screenshots/accent").mkdirs()
-        val sp = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE)
-        for (accent in listOf(0, 4)) for (mode in listOf(1, 2)) {
-            sp.edit().putInt("theme_accent", accent).putString("slot_now_full_tc", "driving").commit()
-            val tag = "${if (accent == 0) "blue" else "orange"}_${if (mode == 1) "dark" else "light"}"
-            val act = layoutHome(HL.FULL, "tl=climate;tc=driving,map;tr=media;bl=energy;bc=hourly,daily;br=trip,power,phone", mode, drive = 7)
-            save(act.window.decorView, "accent/driving_$tag.png")
-            act.editCards()
-            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-            save(act.window.decorView, "accent/edit_$tag.png")
-            app.mg4dash.ui.LayoutPicker.show(act, act.window.decorView, HL.FULL) {}
-            val pop = org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).latestPopupWindow
-            saveOver(act.window.decorView, pop.contentView, (1920 - 880) / 2, 150, 880, "accent/menu_$tag.png")
-            pop.dismiss()
-        }
-        sp.edit().remove("theme_accent").commit()
     }
 
     @Test @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi") fun layoutSettingsFinal() {

@@ -12,7 +12,7 @@ import app.mg4dash.car.VehicleState
 import kotlinx.coroutines.launch
 
 /**
- * Secondary page (Climate, Vehicle…): "‹ Home | TITLE | actions" header + content,
+ * Secondary page (Energy, Phone…): "Home | TITLE | actions" header + content,
  * full screen, refreshed at each vehicle state.
  */
 abstract class PageActivity : AppCompatActivity() {
@@ -38,7 +38,6 @@ abstract class PageActivity : AppCompatActivity() {
     protected lateinit var header: LinearLayout
     protected lateinit var body: LinearLayout
     private var themeSig = 0
-    private var builtVertical = false
     /** Only the four main pages opt in. Their detail activities can share the same dock entry. */
     protected open fun simpleLayout(prefs: app.mg4dash.system.Prefs): Boolean = false
     internal var simple = false
@@ -94,28 +93,23 @@ abstract class PageActivity : AppCompatActivity() {
         }
         header = kit.row()
         // Top left corner left free: MG overlays the fog light button there.
-        // (with the vertical bar, the button sits on the bar: no room to leave)
-        header.addView(android.view.View(this), kit.lp(if (Dock.vertical(this)) kit.dp(4) else kit.dp(Kit.fogSafeDp(this)), 1))
+        header.addView(android.view.View(this), kit.lp(if (Dock.fogShown(this)) kit.dp(Kit.fogSafeDp(this)) else kit.dp(4), 1))
+        header.addView(Dock.backHome(this), kit.lp(kit.dp(56), kit.dp(52)))
         // Fixed height: the header keeps the same size on all pages.
         val title = kit.title(pageTitle).apply { textSize = 20f; gravity = android.view.Gravity.CENTER_VERTICAL }
-        header.addView(title, kit.lp(0, kit.dp(52), 1f, l = 8))
-        if (!simple) root.addView(header, kit.lp(-1, -2))
+        header.addView(title, kit.lp(0, kit.dp(52), 1f, l = 16))
+        root.addView(header, kit.lp(-1, -2))
         body = kit.row().apply { isBaselineAligned = false }
         // Grand affichage: the panels that do not fit scroll, never cut (the page has 456 dp of height instead of 636),
         // unless the page scrolls its own lists
         if (simple) {
             root.setPadding(kit.dp(if (builtRight) 12 else 16), kit.dp(12), kit.dp(if (builtRight) 16 else 12), kit.dp(12))
-            root.addView(body, kit.lp(-1, 0, 1f))
+            root.addView(body, kit.lp(-1, 0, 1f, t = 8))
         } else if (BigDisplay.factor(this) > 1f && scrollsWhenBig) root.addView(android.widget.ScrollView(this).apply {
             isFillViewport = true; isVerticalScrollBarEnabled = true; overScrollMode = android.view.View.OVER_SCROLL_NEVER
             addView(body, android.widget.FrameLayout.LayoutParams(-1, -2))
         }, kit.lp(-1, 0, 1f, t = 8))
         else root.addView(body, kit.lp(-1, 0, 1f, t = 8))
-        // Same dock as on home: move directly from one page to another.
-        val dock = LinearLayout(this)   // appearance set by Dock.build(), as on home
-        root.addView(dock, kit.lp(-1, kit.dp(84), t = 12))
-        Dock.mount(this, root, dock, page, gapDp = if (simple) SimpleHome.GAP else 12)
-        builtVertical = Dock.vertical(this)
         setContentView(root)
         buildBody()
         minTextSp?.let { MinText.keep(body, it); MinText.keep(header, it) }
@@ -130,7 +124,7 @@ abstract class PageActivity : AppCompatActivity() {
         super.onResume()
         if (!app.mg4dash.BuildConfig.MOCK) CallBanner.attach(this)
         if (closedForMaintenance) return
-        if (Themes.signature(this) != themeSig || Dock.vertical(this) != builtVertical || layoutChanged()) { Themes.recreateSmooth(this); return }
+        if (Themes.signature(this) != themeSig || layoutChanged()) { Themes.recreateSmooth(this); return }
         CarBridge.setForeground(true)
         body.postDelayed(themeWatch, 5000)
         Fullscreen.apply(this)

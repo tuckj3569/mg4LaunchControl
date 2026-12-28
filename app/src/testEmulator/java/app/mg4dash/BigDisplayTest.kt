@@ -45,11 +45,12 @@ class BigDisplayTest {
     private fun density(c: android.content.Context) = c.resources.displayMetrics.density
 
     @Test fun eachScreenItsOwnDensity() {
-        val home = open(MainActivity::class.java)
-        assertEquals(BigDisplay.DPI, home.resources.configuration.densityDpi)
-        assertEquals(big, density(home), 0.001f)
-        assertEquals(big, home.resources.displayMetrics.scaledDensity, 0.001f)
-        assertEquals(big, density(open(app.mg4dash.pages.SoundActivity::class.java)), 0.001f)
+        // The home is laid out to the panel, whatever the style
+        assertEquals(1f, density(open(MainActivity::class.java)), 0.001f)
+        val sound = open(app.mg4dash.pages.SoundActivity::class.java)
+        assertEquals(BigDisplay.DPI, sound.resources.configuration.densityDpi)
+        assertEquals(big, density(sound), 0.001f)
+        assertEquals(big, sound.resources.displayMetrics.scaledDensity, 0.001f)
         // Energy, Vehicle and Climate keep the panel's size (28/11): laid out to the screen
         assertEquals(1f, density(open(ClimateActivity::class.java)), 0.001f)
         assertEquals(big, density(open(app.mg4dash.apps.AppsActivity::class.java)), 0.001f)
@@ -68,33 +69,12 @@ class BigDisplayTest {
         assertEquals(1f, density(open(MainActivity::class.java)), 0.001f)
     }
 
-    /** Settings opened from the enlarged home: each keeps its own metrics (they were shared and reset in place). */
-    @Test fun settingsOverTheEnlargedHomeDoesNotShrinkIt() {
-        val home = open(MainActivity::class.java)
-        val settings = open(SettingsActivity::class.java)
-        assertEquals(1f, density(settings), 0.001f)
-        assertEquals(big, density(home), 0.001f)
-        // And the other way: a page opened after Settings is enlarged again, Settings stays as it is
-        val page = open(app.mg4dash.pages.SoundActivity::class.java)
-        assertEquals(big, density(page), 0.001f)
-        assertEquals(1f, density(settings), 0.001f)
-        assertEquals(big, density(home), 0.001f)
-    }
-
-    /** The enlarged screen reports 540 dp of height: the panel's real 720 count, or it was reduced a second time. */
-    @Test fun noDoubleReduction() {
-        prefs.raw.edit().putBoolean("fullscreen", false).commit()
-        val home = open(MainActivity::class.java)
-        assertTrue(home.resources.configuration.screenHeightDp in 530..545)
-        assertEquals(big, density(home), 0.001f)
-    }
-
     /** SAIC bars shown (#43): the reduction multiplies the enlargement, once. */
     @Config(qualifiers = "w1920dp-h640dp-land-mdpi")
     /** Full screen is always on (24/11): a stored "off" no longer shrinks the screen for the car's bars. */
     @Test fun storedFullscreenOffIgnored() {
         prefs.raw.edit().putBoolean("fullscreen", false).commit()
-        assertEquals(big, density(open(MainActivity::class.java)), 0.002f)
+        assertEquals(big, density(open(app.mg4dash.pages.SoundActivity::class.java)), 0.002f)
         assertEquals(1f, density(open(SettingsActivity::class.java)), 0.002f)
     }
 

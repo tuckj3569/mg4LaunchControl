@@ -69,7 +69,7 @@ class FullscreenFocusTest {
     }
 
     @Test fun pageHidesTheBarAgain() =
-        callWindowGone(Robolectric.buildActivity(app.mg4dash.pages.ClimateActivity::class.java).setup().get())
+        callWindowGone(Robolectric.buildActivity(app.mg4dash.pages.EnergyActivity::class.java).setup().get())
 
     /**
      * During a call (17:23): the SAIC call window keeps the bar, trying again only made home's side bar blink. No try

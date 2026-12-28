@@ -35,23 +35,4 @@ class MapGuidanceOptionTest {
         assertNull(NavBanner.shown(route, mapShown = false, enabled = true))
         assertNull(NavBanner.shown(null, mapShown = true, enabled = true))
     }
-
-    private fun banner(): View {
-        ctx.getSharedPreferences("mg4launcher", android.content.Context.MODE_PRIVATE).edit()
-            .putInt("home_style", 2).putBoolean("tutorial_shortcuts_seen", true).commit()
-        NavRepo.setForTest(route)
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-        return MainActivity::class.java.getDeclaredField("navBanner").apply { isAccessible = true }.get(a) as View
-    }
-
-    @Test fun shownThenHiddenThenKeptHidden() {
-        assertEquals("on by default: the panel shows the route", View.VISIBLE, banner().visibility)
-        Prefs(ctx).mapGuidance = false
-        assertEquals("off: no panel over the map", View.GONE, banner().visibility)
-        // A new start reads the setting again
-        assertEquals(false, Prefs(ctx).mapGuidance)
-        Prefs(ctx).mapGuidance = true
-        assertEquals("back on", View.VISIBLE, banner().visibility)
-    }
 }

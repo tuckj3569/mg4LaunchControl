@@ -553,7 +553,7 @@ class Prefs(context: Context) {
     var energyLayout by int("energy_layout", 0)
     var vehicleLayout by int("vehicle_layout", 0)
     /** The car in 3D on the Vehicle page, instead of its picture. */
-    var car3d by bool("car_3d", false)
+    var car3d by bool("car_3d_pages", true)
 
     fun simpleLayout(choice: Int) = when (choice) { 1 -> true; 2 -> false; else -> homeStyle == 1 }
 

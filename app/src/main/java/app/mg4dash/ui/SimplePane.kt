@@ -124,7 +124,7 @@ class SimplePane(private val a: Activity) {
             holder.addView(v, FrameLayout.LayoutParams(-1, -1))
         }
         panel.addView(holder, kit.lp(-1, 0, 1f))
-        if (pages.size > 1) view.addView(buildTabs(), kit.lp(-1, kit.dp(SimpleHome.BAR), t = SimpleHome.GAP))
+        if (pages.size > 1) view.addView(buildTabs(), kit.lp(-1, kit.dp(SimpleBoard.BAR), t = SimpleBoard.GAP))
         val start = SimplePages.current?.takeIf { it in pages && SimplePages.currentOf == Profiles.generation(a) } ?: SimplePages.start(prefs)
         show(start, 0)
         render(CarBridge.state.value)
@@ -184,7 +184,7 @@ class SimplePane(private val a: Activity) {
     }
 
     private fun buildTabs(): View = kit.row().apply {
-        pages.forEachIndexed { i, p -> addView(Tab(p).also { tabs[p] = it }.card, kit.lp(0, -1, 1f, l = if (i > 0) SimpleHome.GAP else 0)) }
+        pages.forEachIndexed { i, p -> addView(Tab(p).also { tabs[p] = it }.card, kit.lp(0, -1, 1f, l = if (i > 0) SimpleBoard.GAP else 0)) }
     }
 
     // ── Climate ──

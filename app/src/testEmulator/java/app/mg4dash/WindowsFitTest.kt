@@ -7,12 +7,10 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
-import app.mg4dash.cards.HomeCard
 import app.mg4dash.climate.CabinTemp
 import app.mg4dash.climate.Ismart
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.SecretBox
-import app.mg4dash.ui.HomeSlots.Card
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,9 +72,6 @@ class WindowsFitTest {
         d.dismiss(); idle()
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun cards(a: MainActivity) = MainActivity::class.java.getDeclaredField("homeCards").apply { isAccessible = true }.get(a) as Map<Card, HomeCard>
-
     @Test fun everyWindowFits() {
         for (big in listOf(false, true)) {
             prefs.raw.edit().clear().putBoolean("vertical_dock", true).putBoolean("tutorial_shortcuts_seen", true).putInt("theme_mode", 1)
@@ -84,18 +79,11 @@ class WindowsFitTest {
                 .putString("slots_full", "tl=climate,hourly;tc=consumption,map,radar;tr=shortcuts;bl=energy,driving;bc=power,daily;br=trip,phone").commit()
             val a = Robolectric.buildActivity(MainActivity::class.java).setup().get().also { idle() }
             val tag = if (big) "_big" else ""
-            for ((card, h) in cards(a)) {
-                ShadowDialog.reset()
-                if (h.view.isLongClickable && h.view.performLongClick()) check(a, "options_${card.id}$tag")
-            }
             ShadowDialog.reset(); app.mg4dash.ui.DrivingCard.openAll(a); check(a, "driving_all$tag")
             ShadowDialog.reset(); app.mg4dash.settings.ProfileWindow.create(a) {}; check(a, "profile$tag")
             ShadowDialog.reset(); app.mg4dash.ui.UninstallWindow.show(a); check(a, "uninstall$tag")
             // The Settings page's own windows (24/11: Cards offered was cut on the car and this test did not open it)
             val s = Robolectric.buildActivity(app.mg4dash.settings.SettingsActivity::class.java).setup().get().also { idle() }
-            ShadowDialog.reset()
-            app.mg4dash.settings.SettingsActivity::class.java.getDeclaredMethod("cardsOffered").apply { isAccessible = true }.invoke(s)
-            check(s, "cards_offered$tag")
             ShadowDialog.reset()
             app.mg4dash.settings.HaWindow.show(s); idle()
             check(s, "home_assistant$tag")

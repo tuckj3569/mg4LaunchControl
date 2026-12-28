@@ -65,50 +65,6 @@ class CardOptionsTest {
 
     private val slots = "tl=climate;tc=consumption,map;tr=media;bl=energy;bc=radar;br=trip,power,phone"
 
-    /** The media card's long press (28/11): the start source and playback, moved from Settings › Media and sound. */
-    @Test fun mediaLongPressOpensItsOptions() {
-        val a = home(slots)
-        assertTrue("long press taken", a.findViewById<View>(app.mg4dash.R.id.mediaCard).performLongClick())
-        idle(2)
-        val d = ShadowDialog.getLatestDialog()
-        assertNotNull("a window", d?.takeIf { it.isShowing })
-        val t = texts(d.window!!.decorView)
-        listOf(app.mg4dash.R.string.st_media, app.mg4dash.R.string.st_start_source, app.mg4dash.R.string.st_start_playback, app.mg4dash.R.string.st_pause_ready)
-            .forEach { assertTrue("${a.getString(it)} in $t", a.getString(it) in t) }
-        d.dismiss(); idle(1)
-    }
-
-    /** A long press on each card with options opens the options window, titled with the card's name. */
-    @Test fun longPressOpensTheOptionsWindow() {
-        val a = home(slots)
-        for (card in listOf(Card.CONSUMPTION, Card.RADAR, Card.ENERGY, Card.CLIMATE)) {
-            val h = cards(a).getValue(card)
-            assertTrue("${card.id}: long press taken", h.view.performLongClick())
-            idle(2)
-            val d = ShadowDialog.getLatestDialog()
-            assertNotNull("${card.id}: a window", d?.takeIf { it.isShowing })
-            val t = texts(d.window!!.decorView)
-            assertTrue("${card.id}: titled with its name ($t)", a.getString(card.label) in t)
-            d.dismiss(); idle(1)
-        }
-        // A card without options takes no long press
-        assertFalse(cards(a).getValue(Card.TRIPS).view.isLongClickable)
-    }
-
-    /** Switched off: out of its place and of the home screen; ticked again: back where it was. */
-    @Test fun switchedOffCardsLeaveTheHomeScreen() {
-        val a = home(slots, off = setOf("consumption", "radar"))
-        val p = placed(a)
-        assertFalse(Card.CONSUMPTION in p); assertFalse(Card.RADAR in p)
-        assertTrue(Card.MAP in p)
-        assertEquals(setOf(Card.CONSUMPTION, Card.RADAR), HomeSlots.switchedOff(prefs))
-        // Their places kept in the stored layout
-        val stored = prefs.raw.getString("slots_full", "")!!
-        assertTrue(stored, "consumption" in stored && "radar" in stored)
-        val b = home(stored, off = emptySet())
-        assertTrue(Card.CONSUMPTION in placed(b) && Card.RADAR in placed(b))
-    }
-
     @org.junit.experimental.categories.Category(Screenshot::class)
     @Test fun optionsWindows() = optionsShots("")
 

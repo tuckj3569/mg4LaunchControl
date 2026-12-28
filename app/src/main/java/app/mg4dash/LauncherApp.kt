@@ -149,6 +149,8 @@ open class LauncherApp : Application() {
         })
         app.mg4dash.system.StartTimes.mark("log, language, crash guard, radio")
         if (!BuildConfig.MOCK && app.mg4dash.system.Maintenance.on(this)) { startMaintenance(); return }
+        // The home's 3D car read ahead, while the first screen is being made
+        try { app.mg4dash.showroom.Car3dEngine.warmUp(this) } catch (e: Throwable) { Log.e("App", "3D car", e) }
         // Android's own records (crashes, freezes, restarts) copied into the log, out of maintenance mode only
         Log.collectDropBox(this)
         firstSettings(this)
@@ -404,7 +406,6 @@ open class LauncherApp : Application() {
                 if (fresh) putInt("home_style", 0).putBoolean("fullscreen", true).putBoolean("vertical_dock", true).putBoolean("wide_bar", true)
                     .putBoolean("settings_advanced", false).putBoolean("radar_on", false)   // absent: an older version's settings
                     .putBoolean("tutorial_pending", true)   // gesture tutorial on the first home screen
-                    .putBoolean(app.mg4dash.ui.HomeChooser.PENDING, true)   // the choice of the home, before it
                 putBoolean("defaults_v1", true)
             }.commit()
             return fresh

@@ -19,7 +19,6 @@ import app.mg4dash.system.TrueSocStore
 import app.mg4dash.ui.CallBanner
 import app.mg4dash.ui.ChargeCard
 import app.mg4dash.ui.Fullscreen
-import app.mg4dash.ui.HomeChooser
 import app.mg4dash.ui.Rows
 import app.mg4dash.ui.Tutorial
 import org.junit.After
@@ -66,7 +65,7 @@ class BeforeOfficialTest {
         started(BatteryStore, false)
         LauncherApp.firstSettings(c, car = true)
         assertTrue("the battery's mark is written after", prefs.raw.contains(BatteryStore.TAKEN_OVER))
-        assertTrue(HomeChooser.pending(c)); assertTrue(prefs.raw.getBoolean("tutorial_pending", false))
+        assertTrue(prefs.raw.getBoolean("tutorial_pending", false))
         assertTrue(prefs.verticalDock); assertTrue(prefs.wideBar); assertFalse(prefs.raw.getBoolean("settings_advanced", true))
     }
 
@@ -74,7 +73,7 @@ class BeforeOfficialTest {
         prefs.raw.edit().putInt("theme_bg", 1).commit()
         started(BatteryStore, false)
         LauncherApp.firstSettings(c, car = true)
-        assertFalse(HomeChooser.pending(c)); assertFalse(prefs.raw.contains("vertical_dock"))
+        assertFalse(prefs.raw.contains("vertical_dock"))
     }
 
     // ── Taps over the map card ──
@@ -96,63 +95,14 @@ class BeforeOfficialTest {
         .entries.first { it.key.toString() == "MAP" }.value)
     private fun content(a: MainActivity, tag: String): View? = a.findViewById<ViewGroup>(android.R.id.content).findViewWithTag(tag)
 
-    @Test fun theHomeChoiceTakesEachFirstTap() {
-        for ((style, name) in listOf(Prefs.STYLE_SIMPLE to R.string.st_style_simple, Prefs.STYLE_STANDARD to R.string.st_style_standard, Prefs.STYLE_BIG to R.string.st_style_big)) {
-            Tutorial.reopen = false; prefs.raw.edit().clear().commit()
-            LauncherApp.firstInstallDefaults(prefs.raw); prefs.raw.edit().putInt("theme_mode", 1).commit()
-            var a = open()
-            val q = content(a, "mg4dash_home_chooser")!!
-            assertTrue(a.panelOver())
-            val tile = bench.shown(q).first { it.contentDescription == a.getString(name) }
-            // Another tile first, so this one's tap is seen
-            tap(a, bench.shown(q).first { it.contentDescription == a.getString(if (style == Prefs.STYLE_BIG) R.string.st_style_simple else R.string.st_style_big) })
-            tap(a, tile)
-            assertTrue("$name lit at the first tap", tile.isSelected)
-            tap(a, bench.shown(q).filterIsInstance<TextView>().first { it.text.toString() == a.getString(R.string.hc_continue) })
-            assertEquals(style, prefs.homeStyle); assertFalse(HomeChooser.pending(a))
-            if (Tutorial.reopen) a = open(android.os.Bundle())
-            bench.idle(); bench.layout(a)
-            assertNull(content(a, "mg4dash_home_chooser")); assertNotNull(content(a, "mg4dash_tutorial"))
-        }
-    }
-
     private fun standard(): MainActivity {
         prefs.raw.edit().putBoolean("vertical_dock", true).putBoolean("tutorial_shortcuts_seen", true).putInt("theme_mode", 1).commit()
         return open()
     }
 
-    @Test fun hangingUpTakesOneTapOverTheMap() {
-        val a = standard(); val m = map(a)
-        var ended = 0; CallBanner.endCall = { ended++; true }
-        val banner = CallBanner.build(a).apply { setTag(R.id.home_panel, true) }
-        (a.window.decorView as FrameLayout).addView(banner, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = m.left + 10; topMargin = m.top + 10 })
-        bench.layout(a)
-        val key = bench.all(banner).first { it.tag == CallBanner.HANG_UP_TAG }
-        assertTrue("over the map card", m.contains(bench.at(key).centerX(), bench.at(key).centerY()))
-        tap(a, key)
-        assertEquals(1, ended)
-        // Hidden, it holds nothing back
-        banner.visibility = View.GONE
-        tap(a, key); assertEquals(1, ended)
-    }
-
     @Test fun theBannerIsMarked() {
         val src = listOf(java.io.File("src/main/java/app/mg4dash/ui/CallBanner.kt"), java.io.File("app/src/main/java/app/mg4dash/ui/CallBanner.kt")).first { it.exists() }.readText()
         assertTrue(src.contains("tag = BANNER_TAG; setTag(R.id.home_panel, true)"))
-    }
-
-    @Test fun theChronosScreenTakesItsFirstTap() {
-        val a = standard()
-        ChronoScreen.javaClass.getDeclaredMethod("show", android.app.Activity::class.java).apply { isAccessible = true }.invoke(ChronoScreen, a)
-        try {
-            bench.layout(a)
-            val v = ChronoScreen.javaClass.getDeclaredField("view").apply { isAccessible = true }.get(ChronoScreen) as View
-            var ups = 0
-            v.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_UP) ups++; true }
-            val m = map(a)
-            tap(a, m.exactCenterX(), m.exactCenterY())
-            assertEquals(1, ups)
-        } finally { ChronoScreen.javaClass.getDeclaredMethod("hide").apply { isAccessible = true }.invoke(ChronoScreen) }
     }
 
     // ── The charge card, the climate, the bar ──
@@ -184,26 +134,4 @@ class BeforeOfficialTest {
         assertEquals(listOf("power" to 1, "auto" to 1), sent)
     }
 
-    @Test fun ecoOnlyWhereTheCarTakesIt() {
-        for ((gen, there) in listOf(Firmware.Gen.SWI69 to true, Firmware.Gen.SWI68 to false, Firmware.Gen.SWI133 to false, Firmware.Gen.SWI165 to false)) {
-            firmware(gen)
-            assertEquals("$gen", there, CarBridge.ecoShown)
-            val a = bench.open { putInt("heated_seats", 1) }
-            assertEquals("$gen home", there, a.getString(R.string.cl_eco) in bench.texts(a.window.decorView))
-        }
-    }
-
-    @Test fun theStandardHomesBottomBarSurvivesTheSimpleOne() {
-        prefs.raw.edit().putInt("home_style", 1).putBoolean("vertical_dock", false).putInt("theme_mode", 1).commit()
-        val a = Robolectric.buildActivity(app.mg4dash.settings.SettingsActivity::class.java).setup().get()
-        bench.idle()
-        var row: View = bench.all(a.window.decorView).first { (it as? TextView)?.text?.toString() == a.getString(R.string.st_bar) }
-        while (row.tag != Rows.TAG_ROW) row = row.parent as View
-        row.performClick(); bench.idle()
-        val right = bench.all(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView).first { (it as? TextView)?.text?.toString() == a.getString(R.string.st_bar_right) }
-        var hit: View = right; while (!hit.hasOnClickListeners()) hit = hit.parent as View
-        hit.performClick(); bench.idle()
-        assertEquals(2, prefs.barSide)
-        assertFalse("the bottom bar kept for Standard", prefs.verticalDock)
-    }
 }

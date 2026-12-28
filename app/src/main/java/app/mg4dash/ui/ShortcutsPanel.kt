@@ -298,8 +298,6 @@ object ShortcutsPanel : Application.ActivityLifecycleCallbacks {
         private var zorstIcon: ImageView? = null
 
         init {
-            val vertical = Dock.vertical(ctx); val right = Dock.rightSide(ctx)
-            val side = kit.dp(Dock.keyboardMarginDp(ctx))
             sheet.background = GradientDrawable().apply {
                 setColor(c(R.color.panel)); edge(ctx, 1, c(R.color.panel_border))
                 cornerRadii = kit.dp(if (Soft.on(ctx)) Soft.PANEL else 28).toFloat().let { r -> floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
@@ -330,8 +328,8 @@ object ShortcutsPanel : Application.ActivityLifecycleCallbacks {
             shade.setOnClickListener { if (box != null) closeBox() else close(now = false) }
             root.addView(shade, FrameLayout.LayoutParams(-1, -1))
             root.addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-                leftMargin = if (vertical && !right) side else kit.dp(16)
-                rightMargin = if (vertical && right) side else kit.dp(16)
+                leftMargin = kit.dp(16)
+                rightMargin = kit.dp(16)
             })
             decor.addView(root, ViewGroup.LayoutParams(-1, -1))
             render()

@@ -68,22 +68,4 @@ class BigStylesTest {
         assertEquals(listOf(ShortcutTiles.Tile.FOG), ShortcutTiles.order(listOf("fog", "big")))
     }
 
-    /** Settings › Home: Standard ▾, Grand affichage ▾ and Simple, the style in use selected. */
-    @Test fun threeStyleButtons() {
-        fun texts(v: View, out: MutableList<TextView> = mutableListOf()): List<TextView> {
-            if (v is TextView) out += v
-            if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
-            return out
-        }
-        for ((style, label) in listOf(0 to "Standard", Prefs.STYLE_BIG to "Grand affichage", 1 to "Épuré")) {
-            prefs.raw.edit().clear().putBoolean("vertical_dock", true).putInt("home_style", style).putInt("settings_tab", 0).commit()
-            val a = Robolectric.buildActivity(app.mg4dash.settings.SettingsActivity::class.java).setup().get()
-            repeat(2) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
-            val all = texts(a.window.decorView)
-            val buttons = listOf("Standard", "Grand affichage", "Épuré").map { name -> all.first { it.text.toString().trim().removeSuffix("▾").trim() == name } }
-            buttons.forEach { b -> assertEquals("$label: ${b.text}", b.text.toString().startsWith(label), b.isSelected) }
-            // Settings keeps its normal size in every style
-            assertEquals(1f, a.resources.displayMetrics.density, 0.001f)
-        }
-    }
 }

@@ -29,6 +29,7 @@ class MaintenanceModeTest {
         Prefs(ctx).valetMode = true
         val page = Robolectric.buildActivity(ClimateActivity::class.java).setup().get()
         assertTrue("closed at once", page.isFinishing)
+        assertNull(opened(Robolectric.buildActivity(app.mg4dash.pages.VehicleActivity::class.java).setup().get()))
         assertNull("nothing opened in its place", opened(page))
         assertNull("no window", org.robolectric.shadows.ShadowDialog.getLatestDialog())
     }
@@ -49,7 +50,7 @@ class MaintenanceModeTest {
 
     @Test fun pagesOpenNormallyOtherwise() {
         Prefs(ctx).valetMode = false
-        val page = Robolectric.buildActivity(ClimateActivity::class.java).setup().get()
+        val page = Robolectric.buildActivity(app.mg4dash.pages.EnergyActivity::class.java).setup().get()
         assertFalse(page.isFinishing)
         assertNull(opened(page))
     }

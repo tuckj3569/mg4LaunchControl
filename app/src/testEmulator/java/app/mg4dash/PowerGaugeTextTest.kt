@@ -59,14 +59,11 @@ class PowerGaugeTextTest {
             prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).commit()
             choose(prefs, Gauge.ARC, listOf(Gauge.ARC, Gauge.CONSUMPTION))
             prefs.homeStyle = 1; prefs.themeMode = if (light) 2 else 1; prefs.themeStyle = if (light) 1 else 2
-            val c = Robolectric.buildActivity(VehicleActivity::class.java).setup().visible()
+            val c = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
             try {
                 val root = c.get().window.decorView
                 repeat(3) { ClimatePageBench.layout(root) }
                 val page = gauges(root)!!
-                // Their tab's name, whole in every language
-                val tab = ClimatePageBench.all(root).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == root.context.getString(R.string.sg_gauges) }
-                if (tab.layout.getEllipsisCount(0) > 0 || tab.textSize < 19.9f) bad += "tab ${tab.text}: cut, or ${tab.textSize}"
                 val density = page.resources.displayMetrics.scaledDensity
                 dials(page, density, bad)
                 charging(page, density, bad)
@@ -231,7 +228,7 @@ class PowerGaugeTextTest {
 
         /** [gauge] on the Tyres tab, first of [all]; null: none there. */
         fun choose(prefs: Prefs, gauge: Gauge?, all: List<Gauge> = listOfNotNull(gauge)) = GaugeSet(prefs).run {
-            gauges = all; places = setOfNotNull(GaugePlace.TYRES.takeIf { gauge != null }); if (gauge != null) spot(GaugePlace.TYRES).now = gauge
+            prefs.raw.edit().putInt("better_widget", 1).commit(); gauges = all; places = setOfNotNull(GaugePlace.TYRES.takeIf { gauge != null }); if (gauge != null) spot(GaugePlace.TYRES).now = gauge
         }
 
         /** The gauges of the Tyres tab. */

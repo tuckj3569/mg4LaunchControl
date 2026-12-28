@@ -281,19 +281,10 @@ internal class ProfileManager(private val a: Activity, private val switched: () 
             editPreset(p, category)
             return
         }
-        val actions = listOf(R.string.ly_edit, R.string.dock_settings)
-        Windows.pick(a, a.getString(R.string.pf_owner, p.name), actions.map(::label)) { i ->
-            dialog.dismiss()
-            Profiles.displayDashboard(a, p.id)
-            if (i == 0 && Prefs(a).homeStyle != 1) {
-                a.startActivity(Intent(a, MainActivity::class.java).putExtra(CardsEditor.EXTRA_EDIT, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                a.finish()
-            } else {
-                Prefs(a).raw.edit().putInt("settings_tab", 0).apply()
-                a.recreate()
-            }
-        }
+        dialog.dismiss()
+        Profiles.displayDashboard(a, p.id)
+        Prefs(a).raw.edit().putInt("settings_tab", 0).apply()
+        a.recreate()
     }
 
     private fun copyFrom(target: Profiles.Profile) {

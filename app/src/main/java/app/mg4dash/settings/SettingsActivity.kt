@@ -108,15 +108,14 @@ class SettingsActivity : AppCompatActivity() {
         app.mg4dash.ui.Themes.apply(this)
         themeSig = app.mg4dash.ui.Themes.signature(this)
         // A fixed banner (title, tabs, Advanced, profile, close) over the chosen tab's two columns of panels.
-        // The screen's margins as home's (Grand affichage: enlarged like its bar, which then sits where home's does)
-        val bd = app.mg4dash.ui.Dock.sized(this).resources.displayMetrics.density
+        val bd = resources.displayMetrics.density
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * bd).toInt(), (12 * bd).toInt(), (16 * bd).toInt(), (12 * bd).toInt()) }
-        val vertical = app.mg4dash.ui.Dock.vertical(this)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(84) }
+        top.addView(app.mg4dash.ui.Dock.backHome(this), LinearLayout.LayoutParams(dp(60), dp(56)).apply { leftMargin = if (app.mg4dash.ui.Dock.fogShown(this@SettingsActivity)) dp(app.mg4dash.ui.Kit.fogSafeDp(this@SettingsActivity) - 8) else dp(4) })
         top.addView(TextView(pageContext).apply {
             text = getString(R.string.st_settings); setTextColor(color(R.color.text_value)); maxLines = 1
             windowTextSize(Rows.WINDOW_TITLE_SP); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = if (vertical) dp(12) else dp(app.mg4dash.ui.Kit.fogSafeDp(this@SettingsActivity) - 8); rightMargin = dp(28) })
+        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(20); rightMargin = dp(28) })
         val tabBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(tabBar, LinearLayout.LayoutParams(-2, -2))
         // What the tab shown hides, then the Advanced switch: on every tab, by profile
@@ -134,7 +133,6 @@ class SettingsActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
         // Profiles (study v4, step 10): the current one, its menu on every tab
         top.addView(ProfileWindow.button(this, pageContext) { recreate() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(16) })
-        top.addView(app.mg4dash.ui.Rows.closeButton(this, Soft.idleOnPage(this)) { finish() })
         root.addView(top, LinearLayout.LayoutParams(-1, -2))
         root.addView(app.mg4dash.ui.Rows.divider(this), LinearLayout.LayoutParams(-1, maxOf(1, dp(1))).apply { bottomMargin = dp(12) })
         val pages = android.widget.FrameLayout(this)
@@ -164,10 +162,6 @@ class SettingsActivity : AppCompatActivity() {
         // car's equipment and the services, each in its card's window; System = the app and its data
         val home = tab(R.string.st_tab_home); val look = tab(R.string.st_tab_look)
         val car = tab(R.string.st_tab_car); val system = tab(R.string.st_tab_system)
-        // Same dock (or vertical bar) as the other pages
-        val dock = LinearLayout(this)
-        root.addView(dock, LinearLayout.LayoutParams(-1, dp(84)).apply { topMargin = dp(12) })
-        app.mg4dash.ui.Dock.mount(this, root, dock, app.mg4dash.ui.Dock.Page.SETTINGS)
         setContentView(root)
         app.mg4dash.ui.FadeOutline.applyTo(root)
 
@@ -215,79 +209,27 @@ class SettingsActivity : AppCompatActivity() {
         step("settings_tabs_v6") { when (it) { 2, 3 -> TAB_SYSTEM; 4 -> TAB_CAR; else -> it } }
     }
 
-    // ════ Home: its style, the bar ════
+    // ════ Home: the pages opened from it, the shortcuts, the start ════
     private fun homeTab(tab: Tab) {
-        builtSimple = prefs.homeStyle == 1
-        val style = panel(tab.left, getString(R.string.st_home_style))
-        explain(style, R.string.st_home_style, getString(R.string.st_style_desc))
-        // Three styles (study v4, step 8): Standard ▾ and Grand affichage ▾ each open their own menu of layouts (with
-        // their drawing), Simple stays as it is; each style keeps its layout and cards, the edit mode changes them
-        lateinit var paintStyle: () -> Unit
-        fun styleMenu(v: View, big: Boolean) = app.mg4dash.ui.LayoutPicker.show(this, v,
-            app.mg4dash.ui.HomeSlots.layoutOf(prefs, big).takeIf { (prefs.homeStyle == Prefs.STYLE_BIG) == big && prefs.homeStyle != 1 }, big = big) {
-            app.mg4dash.ui.HomeSlots.choose(prefs, it); paintStyle(); followHome()
-        }
-        val (layoutBtn) = choiceButtons(listOf(getString(R.string.st_style_standard) + "\u00A0▾"), { if (prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_BIG) 0 else -1 }) {}
-        layoutBtn.setOnClickListener { styleMenu(it, big = false) }
-        // Grand affichage (accessibility): everything bigger; Settings itself keeps its size
-        val (bigBtn) = choiceButtons(listOf(getString(R.string.st_style_big) + "\u00A0▾"), { if (prefs.homeStyle == Prefs.STYLE_BIG) 0 else -1 }) {}
-        bigBtn.setOnClickListener { styleMenu(it, big = true) }
-        val (simpleBtn) = choiceButtons(listOf(getString(R.string.st_style_simple)), { if (prefs.homeStyle == 1) 0 else -1 }) { prefs.homeStyle = 1; paintStyle(); followHome() }
-        row(style, layoutBtn, bigBtn, simpleBtn)
         fun toHome(extra: String) {
             startActivity(android.content.Intent(this, app.mg4dash.MainActivity::class.java).putExtra(extra, true)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         }
-        if (builtSimple) simplePane(style)
-        val editBtn = button(getString(R.string.ly_edit)) { toHome(app.mg4dash.ui.CardsEditor.EXTRA_EDIT) }
-        row(style, editBtn)
-        // Cards offered: the cards switched off leave the edit mode and the home screen (with many cards, a shorter list)
-        val cardsBtn = button(getString(R.string.st_cards_offered)) { cardsOffered() }
-        row(style, cardsBtn)
-        tab.advancedLast(style)
-        row(style, button(getString(R.string.tu_show)) { toHome(app.mg4dash.ui.Tutorial.EXTRA_SHOW) })
-        paintStyle = {
-            simpleBtn.isSelected = prefs.homeStyle == 1
-            layoutBtn.isSelected = prefs.homeStyle != 1 && prefs.homeStyle != Prefs.STYLE_BIG
-            bigBtn.isSelected = prefs.homeStyle == Prefs.STYLE_BIG
-            listOf(layoutBtn to false, bigBtn to true).forEach { (btn, big) ->
-                btn.setCompoundDrawablesRelativeWithIntrinsicBounds(app.mg4dash.ui.LayoutPicker.glyph(this, app.mg4dash.ui.HomeSlots.layoutOf(prefs, big)), null, null, null)
-                btn.setPadding(dp(18), 0, dp(16), 0)
-            }
-            // No cards to place in Simple
-            val cards = prefs.homeStyle != 1
-            (editBtn.parent as View).visibility = if (cards) View.VISIBLE else View.GONE
-            cardsBtn.isEnabled = cards; cardsBtn.alpha = if (cards) 1f else 0.4f
-        }
-        paintStyle()
+        val home = panel(tab.left, getString(R.string.dock_home))
+        row(home, button(getString(R.string.tu_show)) { toHome(app.mg4dash.ui.Tutorial.EXTRA_SHOW) })
+
 
         val pages = panel(tab.left, getString(R.string.simple_page_layouts))
+        // The home is one and the same: these are the other pages' texts and cards
+        val styles = listOf(0 to R.string.st_style_standard, Prefs.STYLE_BIG to R.string.st_style_big, Prefs.STYLE_SIMPLE to R.string.st_style_simple)
+        dropdown(pages, getString(R.string.better_page_style), styles.map { getString(it.second) }, { styles.indexOfFirst { it.first == prefs.homeStyle }.coerceAtLeast(0) }) { prefs.homeStyle = styles[it].first; onThemeChanged() }
         val layouts = listOf(R.string.simple_follow, R.string.st_style_simple, R.string.st_style_full).map { getString(it) }
-        listOf(R.string.dock_climate to prefs::climateLayout, R.string.dock_phone to prefs::phoneLayout,
-            R.string.dock_energy to prefs::energyLayout, R.string.dock_vehicle to prefs::vehicleLayout).forEach { (name, choice) ->
+        listOf(R.string.dock_phone to prefs::phoneLayout).forEach { (name, choice) ->
             dropdown(pages, getString(name), layouts, { choice.get() }) { choice.set(it) }
         }
 
-        // Menu bar: at the bottom, or vertical on the driver's side (read from the car), left or right (#75)
-        val barP = panel(tab.right, getString(R.string.st_bar_section))
-        // Grand affichage (#175) and Simple (18/12): the bar stays on the side, the bottom choice greyed; the saved choice comes back after
-        val big = app.mg4dash.ui.BigDisplay.on(this)
-        val sideNote = if (big) getString(R.string.st_bar_big) else if (builtSimple) getString(R.string.st_bar_simple) else null
-        val barLabels = listOf(R.string.st_bar_bottom, R.string.st_bar_auto, R.string.st_bar_left, R.string.st_bar_right).map { getString(it) }
-        fun barShown() = if (!prefs.verticalDock && sideNote == null) 0 else 1 + prefs.barSide.coerceIn(0, 2)
-        val barDrop = app.mg4dash.ui.Rows.value(pageContext, barLabels[barShown()])
-        app.mg4dash.ui.Rows.add(barP, app.mg4dash.ui.Rows.row(pageContext, getString(R.string.st_bar), sideNote, barDrop) {
-            app.mg4dash.ui.SourceMenu.choose(this, barDrop, barLabels, barShown(), disabled = if (sideNote != null) setOf(0) else emptySet(),
-                sub = sideNote) {
-                // The bottom greyed (Simple, Large display): the bar chosen for the Standard home stays as it was
-                if (sideNote == null) prefs.verticalDock = it > 0
-                if (it > 0) prefs.barSide = it - 1
-                app.mg4dash.ui.Themes.publish(this); recreate()
-            }
-        })
-        // Always wide with Simple
-        if (!builtSimple) toggle(barP, R.string.st_wide_bar, R.string.st_wide_bar_desc, { prefs.wideBar }) { prefs.wideBar = it; recreate() }
+        val barP = panel(tab.right, getString(R.string.st_shortcuts_menu))
         // Shortcuts menu pulled down from the top; also hides MG's fog light button (gives its corner back)
         toggle(barP, R.string.st_shortcuts_menu, R.string.st_shortcuts_menu_desc, { prefs.shortcutsMenu }) {
             prefs.shortcutsMenu = it; app.mg4dash.system.FogOverlay.settingChanged(this); app.mg4dash.ui.ShortcutsPanel.GlobalStrip.update(this)
@@ -312,32 +254,6 @@ class SettingsActivity : AppCompatActivity() {
         tab.advanced += startP to 1
     }
 
-    /** The Simple home's pane on the driver's side (18/12): its pages, and the one at the start. */
-    private fun simplePane(panel: LinearLayout) {
-        val title = getString(if (app.mg4dash.ui.Dock.rightSide(this)) R.string.sh_pane_right else R.string.sh_pane)
-        door(panel, null, title, { app.mg4dash.ui.SimplePages.chosen(prefs).joinToString(" · ") { getString(it.title) } }) {
-            val pages = app.mg4dash.ui.SimplePages
-            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val boxes = mutableListOf<Pair<app.mg4dash.ui.SimplePages.Page, app.mg4dash.ui.CheckView>>()
-            val start = Rows.value(this, getString(pages.start(prefs).title))
-            fun paint() { boxes.forEach { (p, b) -> b.on = p in pages.chosen(prefs) }; start.text = getString(pages.start(prefs).title) }
-            for (p in app.mg4dash.ui.SimplePages.Page.entries) {
-                val box = app.mg4dash.ui.CheckView(this); boxes += p to box
-                val line = Rows.row(this, getString(p.title), getString(p.sub), box) { pages.toggle(prefs, p); paint() }
-                line.addView(android.widget.ImageView(this).apply { setImageResource(p.icon); setColorFilter(app.mg4dash.ui.Themes.select(this@SettingsActivity)) }, 0,
-                    LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(20) })
-                Rows.add(body, line)
-            }
-            Rows.add(body, Rows.row(this, getString(R.string.sh_start), getString(R.string.sh_start_desc), start) {
-                val on = pages.chosen(prefs)
-                app.mg4dash.ui.SourceMenu.choose(this, start, on.map { getString(it.title) }, on.indexOf(pages.start(prefs)), title = getString(R.string.sh_start)) {
-                    pages.setStart(prefs, on[it]); paint()
-                }
-            })
-            paint()
-            app.mg4dash.ui.Windows.show(this, title, body, sub = getString(R.string.sh_pages)) { refreshSummaries() }
-        }
-    }
 
     // ════ Look: theme, brightness, pictures, the start ════
     private fun lookTab(tab: Tab) {
@@ -386,7 +302,6 @@ class SettingsActivity : AppCompatActivity() {
         brightnessSetting(bright)
         tab.advancedLast(bright)
 
-        picturesSetting(panel(tab.right, getString(R.string.st_pictures)))
         val start = panel(tab.right, getString(R.string.st_at_startup))
         pictureRow(start, app.mg4dash.system.Backgrounds.Kind.SPLASH, R.string.bg_splash)
         val sound = app.mg4dash.sound.SoundTriggerSettings
@@ -431,7 +346,6 @@ class SettingsActivity : AppCompatActivity() {
         val gauges = app.mg4dash.ui.GaugePopup
         switchDoor(comfort, R.drawable.ic_cluster_gauge, getString(R.string.sg_gauges), { gauges.summary(this) },
             { app.mg4dash.ui.GaugeSet(prefs).places.isNotEmpty() }, { gauges.turn(this, it); closed(); if (it) gauges.open(this) }) { gauges.open(this) }
-        toggle(comfort, R.string.st_car_3d, R.string.st_car_3d_desc, { prefs.car3d }) { prefs.car3d = it }
 
         val services = panel(tab.right, getString(R.string.st_energy_services))
         door(services, R.drawable.ic_bolt, getString(R.string.st_energy_charging), { getString(R.string.sm_energy, onOff(prefs.chargeHistory), onOff(prefs.v2lAuto)) }) {
@@ -1884,23 +1798,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * The driver's own pictures (images-fond): home's in the dark and light looks, and the widgets' background opacity
-     * over them. The screen's size is in the window where they are picked.
-     */
-    private fun picturesSetting(parent: LinearLayout) {
-        val B = app.mg4dash.system.Backgrounds
-        pictureRow(parent, app.mg4dash.system.Backgrounds.Kind.HOME_DARK, R.string.bg_home_dark)
-        pictureRow(parent, app.mg4dash.system.Backgrounds.Kind.HOME_LIGHT, R.string.bg_home_light)
-        val pcts = B.OPACITIES
-        val op = dropdown(parent, getString(R.string.bg_opacity), pcts.map { "$it %" }, { pcts.indexOf(B.opacity(this)).coerceAtLeast(0) }) {
-            B.setOpacity(this, pcts[it]); onThemeChanged()
-        }
-        // Only over a home picture: greyed with the plain colours
-        val any = B.home(this, false) != null || B.home(this, true) != null
-        (op.parent as? View)?.let { it.alpha = if (any) 1f else 0.4f; it.isEnabled = any }
-    }
-
     /** One picture: what is used now, its window on a touch. */
     private fun pictureRow(parent: LinearLayout, kind: app.mg4dash.system.Backgrounds.Kind, label: Int) {
         val now = getString(when {
@@ -1964,14 +1861,6 @@ class SettingsActivity : AppCompatActivity() {
         }
         d = app.mg4dash.ui.Windows.show(this, title, content, sub = getString(R.string.bg_screen, sw, sh), widthDp = 1000)
     }
-
-    /** Until a style is chosen it follows the home (Soft on Simple): drawn again at once. */
-    private fun followHome() {
-        if (prefs.softStyle != Soft.on(this) || (prefs.homeStyle == 1) != builtSimple) onThemeChanged()
-        else app.mg4dash.ui.Themes.publish(this)
-    }
-    /** The Simple home chosen when this screen was built: its own rows, the bar on the side. */
-    private var builtSimple = false
 
     private fun onThemeChanged() {
         app.mg4dash.ui.Themes.publish(this)
@@ -2188,23 +2077,6 @@ class SettingsActivity : AppCompatActivity() {
         learnt.addView(box, LinearLayout.LayoutParams(-1, -2))
         // Last: shown in Advanced only
         p.addView(learnt, LinearLayout.LayoutParams(-1, -2))
-    }
-
-    /** Settings › Home › Cards offered: a box per card, all ticked at first; half of them in each column. */
-    private fun cardsOffered() {
-        // By their names, accents sorted with their letter (Énergie with E), in three columns (24/11)
-        val collator = java.text.Collator.getInstance(resources.configuration.locales[0]).apply { strength = java.text.Collator.PRIMARY }
-        val cards = app.mg4dash.ui.HomeSlots.Card.entries.sortedWith { x, y -> collator.compare(getString(x.label), getString(y.label)) }
-        val popup = app.mg4dash.ui.OptionsPopup(this, getString(R.string.st_cards_offered).trimEnd('…', '.', ' '), R.drawable.ic_apps)
-            .note(getString(R.string.st_cards_offered_note))
-        val per = (cards.size + 2) / 3
-        cards.forEachIndexed { i, card ->
-            if (i > 0 && i % per == 0) popup.column()
-            popup.check(getString(card.label), { card.id !in prefs.cardsOff }) { on ->
-                prefs.cardsOff = if (on) prefs.cardsOff - card.id else prefs.cardsOff + card.id
-            }
-        }
-        popup.show()
     }
 
     private class SettingsPanel(heading: TextView) : LinearLayout(heading.context) {

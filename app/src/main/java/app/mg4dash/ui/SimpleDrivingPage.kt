@@ -76,7 +76,7 @@ class SimpleDrivingPage(private val a: Activity, place: GaugePlace, private val 
     }
 
     /** The next gauge (+1) or the one before (−1), round and round, the tyres before the first one. */
-    private fun flick(by: Int) {
+    internal fun flick(by: Int) {
         val all = spot.gauges
         if (tyres != null) {
             val to = Math.floorMod((if (onTyres) 0 else all.indexOf(spot.now) + 1) + by, all.size + 1)

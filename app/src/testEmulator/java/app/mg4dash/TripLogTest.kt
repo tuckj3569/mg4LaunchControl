@@ -95,23 +95,12 @@ class TripLogTest {
         assertEquals(0, TripLog.reading(sp)!!.km(18400))
     }
 
-    @Test fun pageOpensFromTheCardAndTheVehicleLine() {
+    @Test fun pageOpensFromTheCard() {
         val card = app.mg4dash.ui.TripsCard(Robolectric.buildActivity(android.app.Activity::class.java).setup().get())
         card.show()
         card.performClick()
         val opened = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
         assertEquals(app.mg4dash.pages.TripsActivity::class.java.name, opened.component?.className)
 
-        val vehicle = Robolectric.buildActivity(app.mg4dash.pages.VehicleActivity::class.java).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
-        fun find(v: android.view.View): android.view.View? {
-            if (v is android.widget.TextView && v.text.toString().equals(vehicle.getString(R.string.tr_today), ignoreCase = true)) return v.parent?.parent as? android.view.View
-            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        val line = find(vehicle.window.decorView)
-        assertNotNull("today's line on the Vehicle page", line)
-        line!!.performClick()
-        assertEquals(app.mg4dash.pages.TripsActivity::class.java.name, shadowOf(vehicle).nextStartedActivity.component?.className)
     }
 }

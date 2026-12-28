@@ -56,8 +56,7 @@ class AppsActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // Top: fog light area, unless the vertical bar takes it
-            setPadding(dp(24), dp(if (app.mg4dash.ui.Dock.vertical(this@AppsActivity)) 12 else 84), dp(24), dp(24))
+            setPadding(dp(24), dp(12), dp(24), dp(24))
         }
 
         // ── Ouvertes ──
@@ -80,8 +79,8 @@ class AppsActivity : AppCompatActivity() {
 
         // ── All apps ──
         root.addView(sectionTitle(R.string.apps_all), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        // As many columns as the width left by the vertical bar allows
-        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density - if (app.mg4dash.ui.Dock.vertical(this)) 120 else 48
+        // As many columns as the width allows
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density - 48
         val grid = GridLayout(this).apply { columnCount = (widthDp / 208).toInt().coerceIn(4, 8) }
         apps.forEach { ri ->
             val cell = tile(ri.loadIcon(pm), ri.loadLabel(pm)) {
@@ -98,12 +97,10 @@ class AppsActivity : AppCompatActivity() {
             })
         }
         root.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-        // Same menu bar as the other pages (#79)
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        // The way back home, right of MG's fog light button
+        page.addView(app.mg4dash.ui.Dock.backHome(this), LinearLayout.LayoutParams(dp(56), dp(52)).apply { leftMargin = if (app.mg4dash.ui.Dock.fogShown(this@AppsActivity)) dp(app.mg4dash.ui.Kit.fogSafeDp(this@AppsActivity)) else dp(12); topMargin = dp(4) })
         page.addView(ScrollView(this).apply { addView(root) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        val dock = LinearLayout(this)
-        page.addView(dock, LinearLayout.LayoutParams(-1, dp(84)).apply { topMargin = dp(8) })
-        app.mg4dash.ui.Dock.mount(this, page, dock, app.mg4dash.ui.Dock.Page.APPS)
         setContentView(page)
         renderOpen()
     }

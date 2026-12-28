@@ -137,33 +137,6 @@ class SoftStyleTest {
         }
     }
 
-    /** What is on is seen: the Simple home's and the Climate page's power button, its icon against its background. */
-    @Test fun thePowerIconShowsOnItsLitBackground() {
-        for (mode in 1..2) {
-            prefs.raw.edit().clear().putInt("theme_mode", mode).putInt("home_style", 1).putBoolean("tutorial_shortcuts_seen", true).commit()
-            for (cls in listOf(MainActivity::class.java, app.mg4dash.pages.ClimateActivity::class.java)) {
-                val a = org.robolectric.Robolectric.buildActivity(cls).setup().get()
-                // On, whatever the tests before in this process left
-                (app.mg4dash.car.CarBridge::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(app.mg4dash.car.CarBridge) as app.mg4dash.car.StateCell)
-                    .flow.let { it.value = it.value.copy(connected = true, hvacOn = true) }
-                repeat(3) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS) }
-                val icon = org.robolectric.Shadows.shadowOf(a.getDrawable(R.drawable.ic_power)).createdFromResId
-                fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-                val power = all(a.window.decorView).filterIsInstance<android.widget.ImageView>().filter { it.drawable != null && org.robolectric.Shadows.shadowOf(it.drawable).createdFromResId == icon }
-                assertEquals("${cls.simpleName}", 1, power.size)
-                val lit = Themes.color(a, R.color.on_lit)
-                if (cls == MainActivity::class.java) {
-                    // The Simple home's button holds its icon, tinted by the button's state
-                    assertTrue("on in the simulator", (power[0].parent as android.view.View).isSelected)
-                    assertEquals("look $mode", lit, power[0].imageTintList!!.getColorForState(intArrayOf(android.R.attr.state_enabled, android.R.attr.state_selected), 0))
-                } else {
-                    assertTrue("on in the simulator", power[0].isSelected)
-                    assertEquals("look $mode", android.graphics.PorterDuffColorFilter(lit, android.graphics.PorterDuff.Mode.SRC_ATOP), power[0].colorFilter)
-                }
-            }
-        }
-    }
-
     // ── Words ──
 
     @Test fun capitalsBecomeASentence() {

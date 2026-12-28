@@ -127,6 +127,20 @@ internal data class Car3dCamera(
         /** Gauges 3-panel cockpit flipped to an aggressive low front 3/4 drift angle. */
         fun heroDriftFront(cx: Float, cy: Float, room: Float, h: Float) = hero(HERO_DRIFT_FRONT_YAW, -9.0f, cx, cy, room, h, .98f)
 
+        /** The launcher's home: the car nearly head-on, low, in the middle. */
+        fun heroHome(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_HOME_YAW, -6f, cx, cy, room, h)
+
+        /** The launcher's Energy drawer: the see-through car from its left side, a little above. */
+        fun heroEnergy(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_ENERGY_YAW, -13f, cx, cy, room, h)
+
+        /** As large as [room] and [h] let it be, by what is really seen of its length and breadth. */
+        private fun across(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float): Car3dCamera {
+            val yaw = Math.toRadians(yawDeg.toDouble()).toFloat(); val p = Math.toRadians(pitchDeg.toDouble()).toFloat()
+            val wide = LENGTH * kotlin.math.abs(cos(yaw)) + BREADTH * kotlin.math.abs(sin(yaw))
+            val deep = LENGTH * kotlin.math.abs(sin(yaw)) + BREADTH * kotlin.math.abs(cos(yaw))
+            return Car3dCamera(yaw, p, HERO_DISTANCE, min(room / (wide * NEARER), h / (TALL * cos(p) * NEARER + deep * sin(-p))), cx, cy)
+        }
+
         /** [tight]: how much of the height it may take, above what is counted for it. */
         private fun hero(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float, tight: Float = .92f): Car3dCamera {
             val yaw = Math.toRadians(yawDeg.toDouble()).toFloat(); val p = Math.toRadians(pitchDeg.toDouble()).toFloat()
@@ -140,6 +154,8 @@ internal data class Car3dCamera(
         const val HERO_REAR_YAW = 214f
         const val HERO_XRAY_REAR_YAW = 203f
         const val HERO_XRAY_FRONT_YAW = 142f
+        const val HERO_HOME_YAW = 106f
+        const val HERO_ENERGY_YAW = 188f
         const val HERO_CLIMATE_FRONT_YAW = 138f
         const val HERO_CLIMATE_REAR_YAW = 222f
         const val HERO_DRIFT_REAR_YAW = 228f

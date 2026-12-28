@@ -19,8 +19,14 @@ import app.mg4dash.weather.WeatherRepo
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** The same dimensions and driver side as SimpleHome. Only the two outside panes change pages. */
+/** Three panes on the driver's side. Only the two outside panes change pages. */
 internal class SimpleBoard(private val a: PageActivity) {
+    companion object {
+        /** Between the panes, and the height of a pane's tabs, dp. */
+        const val GAP = 13
+        const val BAR = 96
+    }
+
     private val kit = Kit(a)
     private val right = Dock.rightSide(a)
     val driver = Pane()
@@ -56,7 +62,7 @@ internal class SimpleBoard(private val a: PageActivity) {
                 elevation = kit.dp(6).toFloat()
                 addView(tab, FrameLayout.LayoutParams(-1, -1))
             }
-            tabs.addView(card, kit.lp(0, -1, 1f, l = if (n == 0) 0 else SimpleHome.GAP))
+            tabs.addView(card, kit.lp(0, -1, 1f, l = if (n == 0) 0 else SimpleBoard.GAP))
             paint(n)
         }
 
@@ -97,7 +103,7 @@ internal class SimpleBoard(private val a: PageActivity) {
 
         fun finish() {
             view.addView(swipe, kit.lp(-1, 0, 1f))
-            if (tabs.childCount > 1) view.addView(tabs, kit.lp(-1, kit.dp(SimpleHome.BAR), t = SimpleHome.GAP))
+            if (tabs.childCount > 1) view.addView(tabs, kit.lp(-1, kit.dp(SimpleBoard.BAR), t = SimpleBoard.GAP))
             else swipe.active = { false }
         }
     }
@@ -106,10 +112,10 @@ internal class SimpleBoard(private val a: PageActivity) {
         driver.finish(); other.finish()
         val center = kit.column()
         center.addView(middle, kit.lp(-1, 0, 1f))
-        center.addView(header.view, kit.lp(-1, kit.dp(SimpleHome.BAR), t = SimpleHome.GAP))
+        center.addView(header.view, kit.lp(-1, kit.dp(SimpleBoard.BAR), t = SimpleBoard.GAP))
         val panes = listOf(driver.view, center, other.view)
         (if (right) panes.reversed() else panes).forEachIndexed { i, v ->
-            body.addView(v, kit.lp(0, -1, 1f, l = if (i == 0) 0 else SimpleHome.GAP))
+            body.addView(v, kit.lp(0, -1, 1f, l = if (i == 0) 0 else SimpleBoard.GAP))
         }
         a.lifecycleScope.launch {
             a.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -188,7 +194,7 @@ internal class SimpleBoard(private val a: PageActivity) {
 /** The width and height of an outside pane of a Simple page, its tabs left out. The bar there is always the wide one, 4 dp of it over the margin. */
 internal fun simplePaneSize(a: android.app.Activity): Pair<Int, Int> {
     val kit = Kit(a); val screen = a.resources.displayMetrics
-    return (screen.widthPixels - kit.dp(16 + 12 - 4) - kit.dp(Dock.WIDE_BAR_DP) - 3 * kit.dp(SimpleHome.GAP)) / 3 to screen.heightPixels - kit.dp(12 + 12) - kit.dp(SimpleHome.BAR) - kit.dp(SimpleHome.GAP)
+    return (screen.widthPixels - kit.dp(16 + 12 - 4) - kit.dp(Dock.WIDE_BAR_DP) - 3 * kit.dp(SimpleBoard.GAP)) / 3 to screen.heightPixels - kit.dp(12 + 12) - kit.dp(SimpleBoard.BAR) - kit.dp(SimpleBoard.GAP)
 }
 
 /** The colour behind what is on a pane: the panels' own is a little see-through. */

@@ -18,6 +18,9 @@ import app.mg4dash.showroom.CarMotion
 import app.mg4dash.showroom.CarStage
 import app.mg4dash.showroom.PlugState
 
+/** The car on the launcher: at home, behind the tyres' figures, see-through beside the charge, and parked with its climate kept. */
+internal enum class HeroView { PAGE, HOME, TYRES, ENERGY, KEEPER }
+
 /**
  * The 3D Vehicle page's whole screen behind everything else: the 3D car on a surface of its own behind the window, and the car's picture
  * ([CarStage], or [xray] on the Energy page) in the same place when that cannot be drawn or takes more than [WAIT_3D_MS].
@@ -64,6 +67,13 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
             field = v
             car3d.xrayMode = v
         }
+    /** Which of the launcher's views the car is in; set by [pose], [PAGE][HeroView.PAGE] on the other 3D pages. */
+    internal var view = HeroView.PAGE
+        private set
+
+    /** The view and the side to show, for the next [place]. */
+    internal fun pose(to: HeroView, from: HeroSide) { view = to; side = from }
+
     private var swept = false
     private var waited = false
     private val wait = Runnable { waited = true; choose() }
@@ -133,13 +143,17 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
     private fun camera(w: Float, h: Float): Car3dCamera {
         val cx = zoneLeft + zoneWidth / 2f; val room = (h - topRoom - bottomRoom).coerceAtLeast(100f)
         val cy = topRoom + room * .54f
-        val view = when {
+        val camera = when {
+            view == HeroView.HOME -> if (side == HeroSide.DRIVE) Car3dCamera::heroHome else Car3dCamera::heroRear
+            view == HeroView.TYRES -> if (side == HeroSide.DRIVE) Car3dCamera::heroClimateFront else Car3dCamera::heroClimateRear
+            view == HeroView.ENERGY -> if (side == HeroSide.DRIVE) Car3dCamera::heroEnergy else Car3dCamera::xrayFront
+            view == HeroView.KEEPER -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
             xray != null -> if (side == HeroSide.DRIVE) Car3dCamera::xrayFront else Car3dCamera::xrayRear
             climate -> if (side == HeroSide.DRIVE) Car3dCamera::heroClimateFront else Car3dCamera::heroClimateRear
             driftMode -> if (side == HeroSide.KEEPER) Car3dCamera::heroDriftFront else Car3dCamera::heroDriftRear
             else -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
         }
-        return view(cx, cy, zoneWidth * .94f, room)
+        return camera(cx, cy, zoneWidth * .94f, room)
     }
 
     private fun aim(animate: Boolean) {

@@ -3,7 +3,7 @@ package app.mg4dash.ui
 import app.mg4dash.system.Prefs
 import app.mg4dash.ui.DriftGaugeThemes.ResolvedTheme
 
-/** Where gauges can be: after the tyres, on their tab of the Vehicle page, or on the 7" cluster. [key] starts what is saved for it: never renamed. */
+/** Where gauges can be: at the right of the car on the home (TYRES, their first place), or on the 7" cluster. [key] starts what is saved for it: never renamed. */
 enum class GaugePlace(val key: String) { TYRES("gauge_other_"), CLUSTER("cluster_") }
 
 /** The gauges chosen and their look, one choice for every place; a place is only on or off, and stays on the gauge it was left on. */
@@ -98,8 +98,11 @@ class GaugeSpot(val set: GaugeSet, val place: GaugePlace) {
     private companion object { const val ON_TYRES = "gauge_on_tyres" }
 }
 
+/** The screen that page is on. */
+interface GaugeHostActivity { val gaugeHost: GaugeHost? }
+
 /** A page the gauges are on, as their settings over it need it. */
-internal interface GaugeHost {
+interface GaugeHost {
     /** Where those settings open. */
     val middle: android.view.View
     /** They are [on]: the gauges in sight, in a made-up drive; [flicked] when a swipe changed one. */

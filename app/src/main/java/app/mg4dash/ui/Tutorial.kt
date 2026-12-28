@@ -29,13 +29,9 @@ object Tutorial {
     /** Step: view to highlight (null = none, bubble in the centre), title and gesture lines. */
     /** [swipes]: swipe gestures shown as animated arrows on the card ('H' left / right, 'V' up / down). */
     /** [homePanel]: the settings' "Home screen" panel reproduced in the bubble (its two buttons). */
-    /** [bottomTitle]: title when the bar is the bottom one. */
-    /** [wide]: a wider bubble, for long lines (the detached windows' steps). */
-    /** [widgets]: about the widgets and their places, left out of the tour in the Simple style, which has none. */
-    /** [simple]: about the Simple home only. */
+    /** [wide]: a wider bubble, for long lines. */
     private class Step(val target: Int?, val title: Int, val lines: List<Int>, val images: List<Pair<Int, Int>> = emptyList(),
-                       val swipes: String = "", val homePanel: Boolean = false, val bottomTitle: Int? = null,
-                       val wide: Boolean = false, val widgets: Boolean = false, val simple: Boolean = false) {
+                       val swipes: String = "", val homePanel: Boolean = false, val wide: Boolean = false) {
         /** Width of the bubble, in dp: wider for the layout miniatures and the long lines. */
         val width get() = if (images.isEmpty() && !wide) 760 else 1000
     }
@@ -46,67 +42,30 @@ object Tutorial {
      */
     interface Places { fun tutorialView(id: Int): View? }
 
-    private val SHORTCUTS_STEP = Step(null, R.string.tu_shortcuts_t,
-        listOf(R.string.tu_shortcuts_1, R.string.tu_shortcuts_2, R.string.tu_shortcuts_3), wide = true)
-
-    /** The Music step, with its animated swipes (the screenshot tests' GIF). */
-    private val MUSIC_STEP = Step(R.id.mediaCard, R.string.tu_media_t, listOf(R.string.tu_media_1, R.string.tu_media_2, R.string.tu_media_3), swipes = "VH")
-
-    /**
-     * The tour (#38, 14/11 rework): one step per subject, short lines, each one checked against the code. Detached
-     * windows are in the edit mode's step, the bar's special gestures are gone (the shortcuts menu has them).
-     */
+    /** The tour: one step per subject, short lines, only what is true of the 3D launcher. */
     private val STEPS = listOf(
         Step(null, R.string.tu_welcome_t, listOf(R.string.tu_welcome_1)),
         // Replace SAIC home, and Maintenance mode to go back to stock
         Step(null, R.string.tu_home_t, listOf(R.string.tu_home_1, R.string.tu_home_2), homePanel = true),
-        // One of the layouts with its widgets (#97); the style itself is chosen before the tour (HomeChooser)
-        Step(null, R.string.tu_layouts_t, listOf(R.string.tu_layouts_1), listOf(
-            R.drawable.tu_layout_full to R.string.ly_full,
-            R.drawable.tu_layout_band_top to R.string.ly_band_top,
-            R.drawable.tu_layout_square_right to R.string.ly_square_right,
-        ), widgets = true),
-        // The bar in use: vertical (side) or at the bottom
-        Step(R.id.dock, R.string.tu_bar_t, listOf(R.string.tu_bar_1, R.string.tu_bar_2, R.string.tu_bar_3), bottomTitle = R.string.tu_bar_bottom_t),
-        // The Simple home's own: its pages in three panes, its three shortcuts
-        Step(null, R.string.tu_pages_t, listOf(R.string.tu_pages_1, R.string.tu_pages_2), simple = true),
-        Step(R.id.simple_shortcuts, R.string.tu_quick_t, listOf(R.string.tu_quick_1), simple = true),
-        // Shortcuts menu pulled down from the very top, over every app; shown alone once to those who update
-        SHORTCUTS_STEP,
-        // The widgets where they are now (#97): each step points at its card's place
-        Step(R.id.climateCard, R.string.tu_climate_t, listOf(R.string.tu_climate_1, R.string.tu_climate_2, R.string.tu_climate_3)),
-        Step(R.id.energyCard, R.string.tu_energy_t, listOf(R.string.tu_energy_1, R.string.tu_energy_2)),
-        // The map, and the web app or an app in a card, at rest until a touch wakes them (#98)
-        Step(R.id.mapCard, R.string.tu_map_t, listOf(R.string.tu_map_1, R.string.tu_map_2, R.string.tu_map_3), swipes = "H", widgets = true),
-        MUSIC_STEP,
-        // Any widget with several cards (the trip, power and phone one first)
-        Step(R.id.secondaryCard, R.string.tu_widget_t, listOf(R.string.tu_widget_1, R.string.tu_widget_2, R.string.tu_widget_3), swipes = "H", widgets = true),
-        // Edit mode (#97): pinch the home screen; the web app's and the App card's double tap, detached windows (#98)
-        Step(null, R.string.tu_cards_t, listOf(R.string.tu_cards_1, R.string.tu_cards_2, R.string.tu_cards_3), wide = true, widgets = true),
+        // Shortcuts menu pulled down from the very top, over every app
+        Step(null, R.string.tu_shortcuts_t, listOf(R.string.tu_shortcuts_1, R.string.tu_shortcuts_2, R.string.tu_shortcuts_3), wide = true),
         Step(null, R.string.tu_end_t, listOf(R.string.tu_end_1)),
     )
 
-    /** The steps for the home in use. */
-    private fun steps(context: android.content.Context) = Prefs(context).homeStyle.let { style -> STEPS.filter { if (style == Prefs.STYLE_SIMPLE) !it.widgets else !it.simple } }
 
-    /** Home is being rebuilt for the style just chosen ([HomeChooser]): the tour opens over it. */
+
+    private fun steps(@Suppress("UNUSED_PARAMETER") context: android.content.Context) = STEPS
+
+    /** The home is being rebuilt: the tour opens over it. */
     @Volatile internal var reopen = false
 
-    /** Number of steps for the home in use, and the Music step's index (screenshot tests). */
+    /** Number of steps (screenshot tests). */
     internal fun stepCount(context: android.content.Context) = steps(context).size
-    internal fun musicStep(context: android.content.Context) = steps(context).indexOf(MUSIC_STEP)
 
-    /**
-     * First install: the tutorial opens once on full home. An update that brings the shortcuts menu: its step alone,
-     * once, to those who already had MG4Dash.
-     */
+    /** First install: the tutorial opens once. */
     fun showIfPending(activity: Activity) {
-        val p = Prefs(activity)
-        if (HomeChooser.pending(activity)) { activity.window.decorView.post { HomeChooser.show(activity) }; return }
         if (reopen) { reopen = false; activity.window.decorView.post { show(activity) }; return }
-        if (p.raw.getBoolean("tutorial_pending", false)) { activity.window.decorView.post { show(activity) }; return }
-        if (p.homeStyle != Prefs.STYLE_SIMPLE && p.shortcutsMenu && !p.raw.getBoolean(SHORTCUTS_SEEN, false))
-            activity.window.decorView.post { show(activity, steps(activity).indexOf(SHORTCUTS_STEP), only = true) }
+        if (Prefs(activity).raw.getBoolean("tutorial_pending", false)) activity.window.decorView.post { show(activity) }
     }
 
     private const val SHORTCUTS_SEEN = "tutorial_shortcuts_seen"
@@ -202,8 +161,7 @@ object Tutorial {
             bubble.background = GradientDrawable().apply {
                 corners(context, dp(20).toFloat(), Soft.PANEL); setColor(Themes.color(context, R.color.bg_bottom)); edge(context, dp(2), accent)
             }
-            val title = step.bottomTitle?.takeIf { !Dock.vertical(context) } ?: step.title
-            bubble.addView(text(context.getString(title), 34f, Themes.color(context, R.color.text_value), bold = true))
+            bubble.addView(text(context.getString(step.title), 34f, Themes.color(context, R.color.text_value), bold = true))
             if (step.images.isNotEmpty()) {
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                 // Up to 264 × 99 dp each, smaller to fit 4 in the bubble (Simple and three layouts, 14/11)
@@ -224,13 +182,7 @@ object Tutorial {
             }
             if (step.homePanel) bubble.addView(homePanel(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
             step.lines.forEach { l ->
-                // The heated wheel's button is on the full Climate page
-                if (l == R.string.tu_climate_3 && Prefs(context).let { it.simpleLayout(it.climateLayout) }) return@forEach
-                val simple = Prefs(context).homeStyle == Prefs.STYLE_SIMPLE
-                // The Simple home's energy pane has no KERS segment, and its fan no long press
-                if (simple && l == R.string.tu_energy_1) return@forEach
-                val line = if (simple && l == R.string.tu_climate_1) R.string.tu_climate_simple else l
-                bubble.addView(text("•  " + context.getString(line), 25f, Themes.color(context, R.color.text_value)),
+                bubble.addView(text("•  " + context.getString(l), 25f, Themes.color(context, R.color.text_value)),
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             }
             val bottom = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -249,7 +201,7 @@ object Tutorial {
             requestLayout(); invalidate()
         }
 
-        /** The vertical bar carries the dock's id too (Dock.mount): the bar in use is found either way. */
+        /** The view the step points at, if it is in sight. */
         private fun target(): View? {
             val id = steps[index].target ?: return null
             fun View.visible() = takeIf { it.isShown && it.width > 0 }

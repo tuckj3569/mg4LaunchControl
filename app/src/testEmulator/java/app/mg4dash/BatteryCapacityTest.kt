@@ -124,7 +124,7 @@ class BatteryCapacityTest {
     @Test
     @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi")
     fun energyBatteryWindowConfirmsTheResetAndRefreshesTheEstimate() {
-        prefs.verticalDock = true
+        prefs.car3d = false
         store(BatteryCapacity.Sample(System.currentTimeMillis(), 44f, 15, 50f))
         val activity = Robolectric.buildActivity(EnergyActivity::class.java).setup().get()
         val main = shadowOf(Looper.getMainLooper())

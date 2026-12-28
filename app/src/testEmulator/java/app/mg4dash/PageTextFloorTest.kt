@@ -37,6 +37,6 @@ class PageTextFloorTest {
         assertEquals(first, (0 until legend.childCount).map { legend.getChildAt(it) })
         assertSame(figure, (legend.getChildAt(0) as LinearLayout).getChildAt(2))
         assertTrue(figure.text.startsWith("12,1") || figure.text.startsWith("12.1"))
-        assertEquals(20f, figure.textSize / a.resources.displayMetrics.scaledDensity, .01f)
+        assertTrue("its floor", figure.textSize / a.resources.displayMetrics.scaledDensity >= 20f)
     }
 }

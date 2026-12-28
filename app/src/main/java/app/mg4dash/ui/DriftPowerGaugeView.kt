@@ -790,7 +790,7 @@ class DriftPowerGaugeView @JvmOverloads constructor(
         textP.typeface = boldFont
         textP.textAlign = if (leftSide) Paint.Align.LEFT else Paint.Align.RIGHT
         textP.color = if (leftSide) theme.regen else theme.accent
-        c.drawText(small(label, if (cluster) CLUSTER_SPACE * 0.42f else width * 0.24f), if (leftSide) xBot - 6f * d else xBot + barW + 6f * d, yBot + 22f * d, textP)
+        c.drawText(fitting((if (cluster) CLUSTER_SPACE else width.toFloat()) * 0.42f, label, titled(label)), if (leftSide) xBot - 6f * d else xBot + barW + 6f * d, yBot + 22f * d, textP)
         textP.letterSpacing = 0f
     }
 
@@ -818,13 +818,13 @@ class DriftPowerGaugeView @JvmOverloads constructor(
         textP.textAlign = Paint.Align.CENTER
         textP.typeface = boldFont
         textP.color = accentCol
-        c.drawText(if (cluster) fitting(r - l - 6f * d, title, titled(title)) else small(title, r - l - 12f * d), cx, t + 24f * d, textP)
+        c.drawText(fitting(r - l - 6f * d, title, titled(title)), cx, t + 24f * d, textP)
         textP.letterSpacing = 0f
 
         textP.typeface = heroFont
-        // On the cluster a low tile, over a small graph, has no room for the unit
-        val alone = cluster && th < 80f * d
-        textP.textSize = (th * 0.40f).coerceIn(MIN_TEXT_SP * sp, 29f * sp)
+        // A low tile, over a small graph: no room for the unit on the cluster, a smaller figure on the page
+        val low = th < (if (cluster) 80f else 92f) * d; val alone = cluster && low
+        textP.textSize = (th * if (low && !cluster) 0.32f else 0.40f).coerceIn(MIN_TEXT_SP * sp, 29f * sp)
         textP.color = theme.textHero
         c.drawText(value, cx, if (alone) b - 12f * d else t + 24f * d + (th - 32f * d) * 0.52f, textP)
         if (alone) return

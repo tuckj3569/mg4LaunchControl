@@ -9,10 +9,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -31,16 +28,16 @@ import app.mg4dash.climate.AirTone
 import app.mg4dash.climate.AutoAirVolume
 import app.mg4dash.showroom.AirFlow
 import app.mg4dash.showroom.CarLook
+import app.mg4dash.system.Apps
 import app.mg4dash.system.Prefs
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Climate screen of the 3D cockpit (left sidebar's Climate, or Quick Climate's temperature): the MG4 dashboard over
- * the whole 1920 × 720 screen ([backdrop], the sidebar included) with the air from its outlets, and [view], the controls:
- * modes top left, clock top centre, fan top right, heating bottom left, temperature bottom centre, outlets bottom right.
+ * The climate over the launcher: the MG4 dashboard over the whole 1920 × 720 screen ([backdrop]) with the air from its outlets, and
+ * [view], the controls: modes top left, fan top right, options and defrost bottom left, outlets bottom right. The temperature, the heated
+ * seats and wheel and the recirculation are on the bar under it ([BetterBottomBar]).
  */
 internal class HeroClimatePanel(
     private val a: AppCompatActivity,
@@ -48,16 +45,13 @@ internal class HeroClimatePanel(
 ) {
     private val k = Kit(a)
     private val prefs = Prefs(a)
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var rhd = look.rhd ?: (CarProps.rightHandDrive() ?: prefs.raw.getBoolean("rhd_cached", false))
     private var airTone: AirTone? = null
     private var dashKey: String? = null
     private var lastState = VehicleState()
 
-    private val activeBlue = 0xFF265394.toInt()
+    private val activeBlue = Better.BLUE
     private val activeAmber = 0xFFD98E2B.toInt()
-    private val coolArrow = 0xFF4A86E8.toInt()
-    private val warmArrow = 0xFFE05252.toInt()
     private val capsuleBg = 0xD8141820.toInt()
     private val tileOffBg = 0xC81E242E.toInt()
     private val tileOffStroke = 0x3AFFFFFF.toInt()
@@ -122,35 +116,6 @@ internal class HeroClimatePanel(
             cornerRadius = radiusDp * d
             setColor(fill)
             if (stroke != 0) setStroke(maxOf(1, d.toInt()), stroke)
-        }
-    }
-
-    /** [action] at the press, then again while held (true: the press itself), as fast as the car follows. */
-    @SuppressLint("ClickableViewAccessibility")
-    private fun attachRepeat(v: View, action: (Boolean) -> Unit) {
-        val ticker = object : Runnable {
-            override fun run() {
-                if (!v.isShown || !v.isPressed) return
-                action(false)
-                mainHandler.postDelayed(this, REPEAT_MS)
-            }
-        }
-        v.setOnTouchListener { view, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    view.isPressed = true
-                    action(true)
-                    mainHandler.removeCallbacks(ticker)
-                    mainHandler.postDelayed(ticker, HOLD_MS)
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    view.isPressed = false
-                    mainHandler.removeCallbacks(ticker)
-                    true
-                }
-                else -> true
-            }
         }
     }
 
@@ -226,20 +191,12 @@ internal class HeroClimatePanel(
 
     private fun divider() = View(a).apply { setBackgroundColor(HeroGlass.LINE) }
 
-    // ── Top-Left: Power · AUTO (hold: its air flow) · A/C (hold: the cycle) · ECO · Air intake · Options ──
+    // ── Top-Left: Power · AUTO (hold: its air flow) · A/C (hold: the cycle) · ECO ──
 
     private val bPower = iconButton(R.drawable.ic_power, a.getString(R.string.hero_power)) { CarBridge.togglePower() }
     private val bAuto = modePill(a.getString(R.string.chip_auto)) { CarBridge.toggleAuto() }.apply { AutoAirVolume.attach(a, this) }
     private val bAc = modePill(a.getString(R.string.hero_ac)) {}.apply { AcCycle.attach(this) }
     private val bEco = modePill("ECO") { CarBridge.toggleEco() }
-    /** The three intakes in turn, the one in use written: recirculated, outside, or the car's choice. */
-    private val bRecirc = modePill("") { CarBridge.toggleRecirc() }.apply {
-        val d = androidx.core.content.ContextCompat.getDrawable(a, R.drawable.ic_air_recirc)?.mutate()
-        d?.setBounds(0, 0, k.dp(28), k.dp(28))
-        setCompoundDrawables(d, null, null, null)
-        compoundDrawablePadding = k.dp(10)
-        contentDescription = a.getString(R.string.cl_recirc)
-    }
     private val bOptions = iconButton(R.drawable.ic_settings, a.getString(R.string.hero_climate_options)) { showOptions() }.apply { setColorFilter(0xFFC5CDD8.toInt()) }
 
     private val topLeftCapsule = k.row().apply {
@@ -251,30 +208,6 @@ internal class HeroClimatePanel(
         addView(bAuto, k.lp(-2, k.dp(56)))
         addView(bAc, k.lp(-2, k.dp(56), l = 4))
         addView(bEco, k.lp(-2, k.dp(56), l = 4))
-        addView(divider(), k.lp(k.dp(1), k.dp(30), l = 8, r = 8))
-        addView(bRecirc, k.lp(-2, k.dp(56)))
-        addView(bOptions, k.lp(k.dp(56), k.dp(56), l = 4))
-    }.also { MinText.exempt(it) }
-    // ── Top-Center: Live Clock & Outside Temp Micro-Pill ──
-
-    private val clockText = TextView(a).apply {
-        textSize = 22f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(0xFFF2F4F7.toInt())
-        includeFontPadding = false
-    }
-    private val outTempText = TextView(a).apply {
-        textSize = 20f
-        setTextColor(0xFFC5CDD8.toInt())
-        includeFontPadding = false
-        visibility = View.GONE
-    }
-    private val topCenterPill = k.row().apply {
-        background = roundedBg(capsuleBg, tileOffStroke, 16f)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(k.dp(20), k.dp(14), k.dp(20), k.dp(14))
-        addView(clockText, k.lp(-2, -2))
-        addView(outTempText, k.lp(-2, -2, l = 10))
     }.also { MinText.exempt(it) }
 
     // ── Top-Right: Fan ──
@@ -292,9 +225,12 @@ internal class HeroClimatePanel(
         includeFontPadding = false
     }
     private val fanGauge = SegmentedGauge(a).apply {
-        segments = VehicleState.FAN_MAX
-        onSegmentPick = { CarBridge.setFanLevel(it + 1) }
+        segments = FAN_STEPS
+        onSegmentPick = { CarBridge.setFanLevel(level(it + 1)) }
     }
+    /** The bar's step for the car's level, and the car's level for the bar's step. */
+    private fun steps(level: Int) = if (level <= 0) 0 else ((level * FAN_STEPS + VehicleState.FAN_MAX - 1) / VehicleState.FAN_MAX).coerceIn(1, FAN_STEPS)
+    private fun level(step: Int) = Math.round(step * VehicleState.FAN_MAX / FAN_STEPS.toFloat()).coerceIn(VehicleState.FAN_MIN, VehicleState.FAN_MAX)
 
     /** One level less; the lowest one pressed again turns the climate off, a held press stops at it. */
     private fun fanDown(pressed: Boolean) {
@@ -314,10 +250,11 @@ internal class HeroClimatePanel(
         contentDescription = a.getString(cd)
         background = roundedBg(0xAA1F2530.toInt(), 0x22FFFFFF, 12f)
         isClickable = true; isFocusable = true
-        attachRepeat(this, action)
+        Better.holdToRepeat(this, action)
     }
     internal val fanDownBtn = fanStepBtn("−", R.string.hero_fan_down, ::fanDown)
     internal val fanUpBtn = fanStepBtn("+", R.string.hero_fan_up) { CarBridge.stepFan(1) }
+    private val fanAuto = modePill(a.getString(R.string.hero_auto)) { CarBridge.toggleAuto() }
     private val topRightFan = k.row().apply {
         background = roundedBg(capsuleBg, tileOffStroke, 18f)
         gravity = Gravity.CENTER_VERTICAL
@@ -333,63 +270,11 @@ internal class HeroClimatePanel(
             addView(fanGauge, k.lp(k.dp(200), k.dp(24), t = 4))
         }, k.lp(-2, -2, l = 14, r = 14))
         addView(fanUpBtn, k.lp(k.dp(64), k.dp(56)))
+        addView(divider(), k.lp(k.dp(1), k.dp(30), l = 8, r = 8))
+        addView(fanAuto, k.lp(-2, k.dp(56)))
     }.also { MinText.exempt(it) }
 
-    // ── Bottom-Left: Heated seats and wheel, left and right as in the car, only those it has ──
-
-    internal val seatL = Tile(R.drawable.ic_seat_heat_0, a.getString(R.string.hero_left), a.getString(R.string.hero_seat_left), levels = true) { CarBridge.stepSeatHeat(true) }
-    internal val wheel = Tile(R.drawable.ic_wheel_heat, a.getString(R.string.hero_wheel), a.getString(R.string.hero_wheel_heat)) { CarBridge.toggleWheelHeat() }
-    internal val seatR = Tile(R.drawable.ic_seat_heat_0, a.getString(R.string.hero_right), a.getString(R.string.hero_seat_right), levels = true) { CarBridge.stepSeatHeat(false) }
-
-    internal val comfort = k.row().apply {
-        background = roundedBg(capsuleBg, tileOffStroke, 20f)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(k.dp(3), k.dp(7), k.dp(3), k.dp(7))
-        for (tile in listOf(seatL, wheel, seatR)) addView(tile.view, k.lp(k.dp(TILE_W), k.dp(TILE_H), l = 4, r = 4))
-    }.also { MinText.exempt(it) }
-
-    // ── Bottom-Center: Temperature ──
-
-    internal val tempReadout = TextView(a).apply {
-        textSize = 46f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(0xFFFFFFFF.toInt())
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        isClickable = true; isFocusable = true
-        // Off: a touch turns the climate on. Held: the displayed temperature's calibration, as everywhere else
-        setOnClickListener { if (CarBridge.state.value.hvacOn == false) CarBridge.togglePower() }
-        setOnLongClickListener { TempCalibration.showOptions(a) { render(CarBridge.state.value) }; true }
-    }
-    private val tempAccentLine = View(a)
-    private fun tempArrowBtn(sym: String, cd: Int, tintColor: Int, delta: Int) = TextView(a).apply {
-        text = sym
-        textSize = 44f
-        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        setTextColor(tintColor)
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        contentDescription = a.getString(cd)
-        background = roundedBg(0xCC1E242E.toInt(), 0x30FFFFFF, 26f)
-        isClickable = true; isFocusable = true
-        attachRepeat(this) { CarBridge.stepTemp(delta) }
-    }
-    internal val tempDownBtn = tempArrowBtn("−", R.string.hero_temp_down, coolArrow, -1)
-    internal val tempUpBtn = tempArrowBtn("+", R.string.hero_temp_up, warmArrow, +1)
-    private val tempPill = k.row().apply {
-        background = roundedBg(0xE8141820.toInt(), 0x4AFFFFFF, 32f)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(k.dp(8), k.dp(8), k.dp(8), k.dp(8))
-        addView(tempDownBtn, k.lp(k.dp(88), k.dp(76)))
-        addView(k.column().apply {
-            gravity = Gravity.CENTER
-            addView(tempReadout, k.lp(-1, k.dp(60)))
-            addView(tempAccentLine, k.lp(k.dp(84), k.dp(4), t = 4))
-        }, k.lp(k.dp(150), -2, l = 8, r = 8))
-        addView(tempUpBtn, k.lp(k.dp(88), k.dp(76)))
-    }.also { MinText.exempt(it) }
-
-    // ── Bottom-Right: Outlets (Face · Feet · Screen, together or not), then defrost ──
+    // ── Bottom-Left: options, the two defrosts; Bottom-Right: Outlets (Face · Feet · Screen, together or not) ──
 
     internal val zFace = Tile(R.drawable.ic_flow_face, a.getString(R.string.hero_dash_face), a.getString(R.string.cl_face)) { toggleFlow(0) }
     internal val zFeet = Tile(R.drawable.ic_flow_feet, a.getString(R.string.hero_dash_feet), a.getString(R.string.cl_feet)) { toggleFlow(1) }
@@ -397,14 +282,14 @@ internal class HeroClimatePanel(
     internal val defFront = Tile(R.drawable.ic_defrost_windscreen, a.getString(R.string.hero_dash_front), a.getString(R.string.cl_def_front)) { CarBridge.toggleDefrostFront() }
     internal val defRear = Tile(R.drawable.ic_sc_defrost, a.getString(R.string.hero_dash_rear), a.getString(R.string.cl_def_rear)) { CarBridge.toggleDefrostRear() }
 
-    private val bottomRightCluster = k.row().apply {
+    private fun cluster(vararg tiles: View) = k.row().apply {
         background = roundedBg(capsuleBg, tileOffStroke, 20f)
         gravity = Gravity.CENTER_VERTICAL
         setPadding(k.dp(3), k.dp(7), k.dp(3), k.dp(7))
-        for (tile in listOf(zFace, zFeet, zScreen)) addView(tile.view, k.lp(k.dp(TILE_W), k.dp(TILE_H), l = 4, r = 4))
-        addView(divider(), k.lp(k.dp(1), k.dp(46), l = 6, r = 6))
-        for (tile in listOf(defFront, defRear)) addView(tile.view, k.lp(k.dp(TILE_W), k.dp(TILE_H), l = 4, r = 4))
+        for (tile in tiles) addView(tile, k.lp(k.dp(TILE_W), k.dp(TILE_H), l = 4, r = 4))
     }.also { MinText.exempt(it) }
+    private val bottomLeftCluster = cluster(bOptions, defFront.view, defRear.view)
+    private val bottomRightCluster = cluster(zFace.view, zFeet.view, zScreen.view)
     /** The dashboard behind the whole page, the sidebar included: put under the page itself, not in its room. */
     internal val backdrop: FrameLayout = object : FrameLayout(a) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -416,19 +301,19 @@ internal class HeroClimatePanel(
         addView(dashImage, FrameLayout.LayoutParams(-1, -1))
         addView(air, FrameLayout.LayoutParams(-1, -1))
         addView(wheelGlow, FrameLayout.LayoutParams(-1, -1))
-        addView(topVignette, FrameLayout.LayoutParams(-1, k.dp(116), Gravity.TOP))
-        addView(bottomVignette, FrameLayout.LayoutParams(-1, k.dp(110), Gravity.BOTTOM))
+        addView(topVignette, FrameLayout.LayoutParams(-1, k.dp(200), Gravity.TOP))
+        addView(bottomVignette, FrameLayout.LayoutParams(-1, k.dp(190), Gravity.BOTTOM))
     }
 
     val view: FrameLayout = FrameLayout(a).apply {
+        // Under the launcher's top bar, and above its bottom bar: both stay
         fun put(v: View, gravity: Int) = addView(v, FrameLayout.LayoutParams(-2, -2, gravity).apply {
-            leftMargin = k.dp(8); rightMargin = k.dp(8); topMargin = k.dp(4); bottomMargin = k.dp(4)
+            leftMargin = k.dp(Better.SIDE); rightMargin = k.dp(Better.SIDE)
+            topMargin = k.dp(Better.TOP_H + 4); bottomMargin = k.dp(Better.BAR_H + 2 * Better.BAR_GAP + 4)
         })
         put(topLeftCapsule, Gravity.TOP or Gravity.START)
-        put(topCenterPill, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         put(topRightFan, Gravity.TOP or Gravity.END)
-        put(comfort, Gravity.BOTTOM or Gravity.START)
-        put(tempPill, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        put(bottomLeftCluster, Gravity.BOTTOM or Gravity.START)
         put(bottomRightCluster, Gravity.BOTTOM or Gravity.END)
     }
     init {
@@ -439,10 +324,6 @@ internal class HeroClimatePanel(
                 // The driving side may have been changed since on the options page
                 val side = look.rhd ?: withContext(Dispatchers.IO) { CarProps.rightHandDrive() } ?: prefs.raw.getBoolean("rhd_cached", false)
                 if (side != rhd) { rhd = side; placeDash(); render(lastState) }
-                while (true) {
-                    clockText.text = app.mg4dash.system.Clock.hm(a, java.util.Date())
-                    delay(30_000L)
-                }
             }
         }
     }
@@ -477,6 +358,7 @@ internal class HeroClimatePanel(
         if (s.defrostLinked != null) option(R.string.cl_defrost_link, { yes(CarBridge.state.value.defrostLinked == true) }) { CarBridge.setDefrostLinked(CarBridge.state.value.defrostLinked != true) }
         if (s.ecoLinked != null) option(R.string.cl_eco_link, { yes(CarBridge.state.value.ecoLinked == true) }) { CarBridge.setEcoLinked(CarBridge.state.value.ecoLinked != true) }
         option(R.string.hero_side, { a.getString(if (rhd) R.string.cl_rhd else R.string.cl_lhd) }) { setRhd(!rhd) }
+        option(R.string.better_stock_climate, { a.getString(R.string.better_open) }) { Apps.open(a, Apps.stock(a, Apps.HVAC, Apps.HVAC_HMI), "SAIC") }
         Windows.show(a, a.getString(R.string.hero_climate_options), list, widthDp = 760)
     }
 
@@ -499,26 +381,19 @@ internal class HeroClimatePanel(
         val autoOn = on && s.autoOn == true
         val realFan = s.fanSpeed?.takeIf { it in 0..VehicleState.FAN_MAX }
 
-        tempReadout.text = if (s.hvacOn == false) a.getString(R.string.sc_off) else VehicleState.tempLabel(s.driverTemp)
-        tempReadout.alpha = if (s.hvacOn == false) .7f else 1f
         fanVal.text = when {
             !on -> "0"
             autoOn || (s.fanSpeed != null && realFan == null) -> a.getString(R.string.chip_auto)
             else -> realFan?.toString() ?: "—"
         }
 
-        val outStr = s.outsideTemp?.let { a.getString(R.string.cl_outside, Math.round(it)) }
-        outTempText.visibility = if (outStr != null) View.VISIBLE else View.GONE
-        if (outStr != null) outTempText.text = "·  $outStr"
-
         airTone = AirTone.of(AirTone.setPoint(s.driverTemp), s.outsideTemp, s.acOn, airTone)
         val tone = AirTone.shown(airTone!!, prefs.airNeutral)
         val streamColor = AirFlow.colour(tone, day = false)
-        tempAccentLine.background = roundedBg(if (on) streamColor else 0x44FFFFFF, 0, 2f)
 
         fanGauge.onColor = streamColor
         // In AUTO the car picks the speed: no level of ours is lit
-        fanGauge.value = if (on && !autoOn) realFan ?: 0 else 0
+        fanGauge.value = if (on && !autoOn) steps(realFan ?: 0) else 0
 
         bPower.background = if (on) roundedBg(activeBlue, 0x66FFFFFF, 12f) else null
         bPower.setColorFilter(if (on) 0xFFFFFFFF.toInt() else 0xFFC5CDD8.toInt())
@@ -526,23 +401,10 @@ internal class HeroClimatePanel(
         paintModePill(bAc, on && s.acOn == true); AcCycle.paint(bAc)
         bEco.visibility = if (CarBridge.ecoShown) View.VISIBLE else View.GONE
         paintModePill(bEco, on && s.ecoOn == true)
-        bRecirc.text = a.getString(when (s.recirc) { 0 -> R.string.hero_intake_inner; 2 -> R.string.hero_intake_auto; else -> R.string.hero_intake_fresh })
-        paintModePill(bRecirc, on && s.recirc == 0)
-        bRecirc.compoundDrawables[0]?.setTint(bRecirc.currentTextColor)
+        paintModePill(fanAuto, autoOn)
 
-        // Heating: only what the car has, or the settings leave shown
-        val seats = CarBridge.seatsShown(a); val wheelThere = CarBridge.wheelShown(a)
-        comfort.visibility = if (seats || wheelThere) View.VISIBLE else View.GONE
-        for ((tile, read) in listOf(seatL to s.seatHeatL, seatR to s.seatHeatR)) {
-            val level = (read ?: 0).coerceIn(0, 3)
-            tile.view.visibility = if (seats) View.VISIBLE else View.GONE
-            tile.icon(listOf(R.drawable.ic_seat_heat_0, R.drawable.ic_seat_heat_1, R.drawable.ic_seat_heat_2, R.drawable.ic_seat_heat_3)[level])
-            tile.paint(if (level > 0) Lit.ON else Lit.OFF, activeAmber, level)
-        }
-        wheel.view.visibility = if (wheelThere) View.VISIBLE else View.GONE
-        wheel.paint(if (s.wheelHeat == 1) Lit.ON else Lit.OFF, activeAmber)
         wheelGlow.mirrorRhd = rhd
-        wheelGlow.on = wheelThere && s.wheelHeat == 1
+        wheelGlow.on = CarBridge.wheelShown(a) && s.wheelHeat == 1
 
         // Outlets: those the car says are open, in AUTO too; face and feet when it does not say
         val parts = VehicleState.flowParts(s.fanDirection) ?: booleanArrayOf(on, on, false)
@@ -612,8 +474,8 @@ internal class HeroClimatePanel(
     companion object {
         private const val TILE_W = 84
         private const val TILE_H = 78
-        private const val HOLD_MS = 450L
-        private const val REPEAT_MS = 300L
+        /** The bar shows seven steps of the car's eleven. */
+        private const val FAN_STEPS = 7
         @Volatile private var cachedDash: Pair<String, Bitmap>? = null
     }
 }

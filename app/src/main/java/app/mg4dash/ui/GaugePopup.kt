@@ -25,16 +25,15 @@ import app.mg4dash.cluster.ClusterGaugeView
 import app.mg4dash.cluster.ClusterHardware
 import app.mg4dash.cluster.ClusterOverlayController
 import app.mg4dash.cluster.ClusterPolicy
-import app.mg4dash.pages.VehicleActivity
 import app.mg4dash.settings.SettingsActivity
 import app.mg4dash.system.Prefs
 import app.mg4dash.ui.DriftGaugeMath.DriftGaugeTelemetry
 import app.mg4dash.ui.DriftGaugeThemes.ResolvedTheme
 
 /**
- * The gauges' settings, in one window over the Settings: a gauge in a made-up drive on its left, as large as on the Vehicle page, and
+ * The gauges' settings, in one window over the Settings: a gauge in a made-up drive on its left, as large as on the home, and
  * beside it where they are, which ones, and a theme for them all; the app's own colour is not among them. A gauge held gets a theme of
- * its own, the same wherever it is seen. Held on the Vehicle page itself, it is chosen in a small one over the page's middle, the
+ * its own, the same wherever it is seen. Held on the home itself, it is chosen in a small one over the page's middle, the
  * page being the preview.
  * Part of the screen's own window, so that it is still there when the screen is built again.
  */
@@ -52,10 +51,8 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
     private val set = GaugeSet(prefs)
     private val k = Kit(a)
     /** The page under the small one; null in the settings. */
-    private val page = (a as? VehicleActivity)?.gaugeHost
-    private val roomy = a !is VehicleActivity
-    /** Whether the Vehicle page has a Tyres tab for them: the cluster only otherwise. */
-    private val sided = page != null || prefs.car3d || prefs.simpleLayout(prefs.vehicleLayout)
+    private val page = (a as? GaugeHostActivity)?.gaugeHost
+    private val roomy = a !is GaugeHostActivity
     private val pictures = GaugePictures(a)
     private val narrow = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
     private val stage = FrameLayout(a)
@@ -142,8 +139,8 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         applied(now)
     }
 
-    /** Where a gauge is brought to be seen: the Tyres tab when it has gauges, else the cluster. */
-    private fun first() = set.places.minByOrNull { if (!sided && it == GaugePlace.CLUSTER) -1 else it.ordinal }
+    /** Where a gauge is brought to be seen: the home when it has gauges, else the cluster. */
+    private fun first() = set.places.minByOrNull { it.ordinal }
 
     /** One more gauge is seen at once, the other places keep theirs; the last one stays. */
     private fun tick(g: Gauge) = change {
@@ -180,7 +177,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         head()
         val middle = k.column()
         // How to see them, in each place
-        for (said in listOf(if (sided) R.string.sg_where_tyres else R.string.sg_where_desc, R.string.sg_where_cluster))
+        for (said in listOf(R.string.better_where_gauges, R.string.sg_where_cluster))
             box.addView(k.text(s(said), 20f, R.color.text_sub).apply { typeface = narrow; maxLines = 1; gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false }, k.lp(-1, k.dp(26), l = 6, t = 2))
         box.addView(middle, k.lp(-1, 0, 1f, t = 6))
         gauges(middle)
@@ -193,7 +190,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         addView(k.text(s(R.string.sg_gauges), 28f).apply { FitText.apply(this, 28f, 20f) }, k.lp(0, -2, 1f, l = 6, r = 8))
         addView(undoChip(), k.lp(k.dp(136), -1, r = 6))
         val on = set.places
-        for ((p, name) in NAMES) if (sided || p == GaugePlace.CLUSTER)
+        for ((p, name) in NAMES)
             addView(chip(s(name), p in on) { change { places = if (p in on) on - p else on + p } }, k.lp(k.dp(136), -1, r = 6))
         addView(Rows.closeButton(a) { close() }, k.lp(k.dp(58), k.dp(58), l = 6))
     }, k.lp(-1, k.dp(58)))
@@ -223,7 +220,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         touchable(this, hold = { one(g) }) { tick(g) }
     }
 
-    private fun picture(g: Gauge, look: GaugeLook, large: Boolean) = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; pictures.put(this, g, look, !sided, large) }
+    private fun picture(g: Gauge, look: GaugeLook, large: Boolean) = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; pictures.put(this, g, look, false, large) }
 
     /** A theme, shaded from the lit power's colour to the first accent; the first one, whose accent is white, to the regeneration's. */
     private fun theme(t: ColourTheme): View {
@@ -311,7 +308,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
         private const val SCRIM = 0x99000000.toInt()
         private const val EXTRA = "gauges"
 
-        private val NAMES = mapOf(GaugePlace.TYRES to R.string.flow_opt_tyres, GaugePlace.CLUSTER to R.string.cluster_tile)
+        private val NAMES = mapOf(GaugePlace.TYRES to R.string.dock_home, GaugePlace.CLUSTER to R.string.cluster_tile)
 
         private var kept = Kept()
 
@@ -328,7 +325,7 @@ internal class GaugePopup private constructor(private val a: Activity) : FrameLa
 
         /** The colours of [gauge], held: alone when it is on the page. */
         fun colours(a: Activity, gauge: Gauge) {
-            if (on(a) == null) { if (a !is VehicleActivity) return; kept = Kept().apply { alone = true; one = gauge }; show(a) }
+            if (on(a) == null) { if (a !is GaugeHostActivity) return; kept = Kept().apply { alone = true; one = gauge }; show(a) }
             on(a)?.one(gauge)
         }
 

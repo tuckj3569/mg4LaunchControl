@@ -87,6 +87,7 @@ class HeroEnergyTest {
     }
 
     @Test fun `without the 3D car the page is the usual one, in either layout`() {
+        prefs.car3d = false
         for (layout in 1..2) {
             prefs.energyLayout = layout
             val c = Robolectric.buildActivity(EnergyActivity::class.java).setup()
@@ -155,6 +156,7 @@ class HeroEnergyTest {
     }
 
     @Test fun `switched in the settings, the page is the other one on the way back`() {
+        prefs.car3d = false
         val c = Robolectric.buildActivity(EnergyActivity::class.java).setup()
         try {
             pass(50); assertNull(c.get().hero)

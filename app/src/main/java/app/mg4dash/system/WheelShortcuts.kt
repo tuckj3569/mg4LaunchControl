@@ -24,10 +24,10 @@ enum class WheelPage(val title: Int, val screen: Class<*>) {
     TRIPS(R.string.title_trips, TripsActivity::class.java), APPS(R.string.apps_all, AppsActivity::class.java),
     SETTINGS(R.string.dock_settings, SettingsActivity::class.java);
 
-    /** What opens the page: with the 3D car, Vehicle and Climate are two views of one screen. */
+    /** What opens the page: Vehicle and Climate are two views of the home. */
     fun intent(c: Context): Intent = when {
         this == CLIMATE -> ClimateActivity.open(c)
-        this == VEHICLE && Prefs(c).car3d -> Intent(c, screen).putExtra(VehicleActivity.EXTRA_MODE, 0)
+        this == VEHICLE -> VehicleActivity.open(c, VehicleActivity.MODE_VEHICLE)
         else -> Intent(c, screen)
     }
 }

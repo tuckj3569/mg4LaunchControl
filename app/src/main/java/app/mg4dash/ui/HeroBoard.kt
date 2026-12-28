@@ -155,12 +155,14 @@ internal class HeroBoard(
         val at = IntArray(2).also(room::getLocationInWindow); val here = IntArray(2).also(st::getLocationInWindow)
         val left = (at[0] - here[0]) + stageInsetLeft
         val usableW = (room.width - stageInsetLeft - stageInsetRight).coerceAtLeast(k.dp(240))
-        val topRoom = if (top != null) (at[1] - here[1] + k.dp(HeroTopBar.HEIGHT_DP)).coerceAtLeast(0) else 0
+        val topRoom = if (top != null) (at[1] - here[1] + k.dp(TOP_DP)).coerceAtLeast(0) else 0
         val bottom = at[1] - here[1] + room.height - k.dp(underDp)
         st.place(left, usableW, st.height - bottom, animate, topRoom)
     }
 
     companion object {
+        /** The bar over a board's cards. */
+        private const val TOP_DP = 56
         const val CARD_W = 440
         const val CARD_H = 480
     }

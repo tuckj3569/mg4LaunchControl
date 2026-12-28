@@ -82,7 +82,7 @@ abstract class ChargeLimitBase {
     protected fun bars(a: MainActivity): List<LimitBar> = shown(a.window.decorView).filterIsInstance<LimitBar>().sortedBy { at(it).left }
 
     protected fun energy(simple: Boolean = false, side: Boolean = true, style: Int = 2): EnergyActivity {
-        prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putBoolean("vertical_dock", side).putInt("theme_mode", 1).putInt("theme_style", style).commit()
+        prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putBoolean("vertical_dock", side).putBoolean("car_3d_pages", false).putInt("theme_mode", 1).putInt("theme_style", style).commit()
         prefs.homeStyle = if (simple) Prefs.STYLE_SIMPLE else Prefs.STYLE_STANDARD
         val a = Robolectric.buildActivity(EnergyActivity::class.java).setup().visible().also { opened += it }.get()
         settle(a)

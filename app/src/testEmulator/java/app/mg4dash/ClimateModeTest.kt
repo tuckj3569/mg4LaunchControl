@@ -68,13 +68,6 @@ class ClimateModeTest {
         return card.foreground as? app.mg4dash.ui.ClimateFx.Effect
     }
 
-    /** Heating: the card animates; the option off or the climate off: no animation, the mode's word stays with the option off. */
-    @Test fun animationOnTheCardOnly() {
-        assertEquals(true, cardFx(option = true, on = true)?.running)
-        assertEquals(true, cardFx(option = false, on = true)?.running != true)
-        assertEquals(true, cardFx(option = true, on = false)?.running != true)
-    }
-
     private fun snap(root: android.view.View, name: String) {
         val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bmp))

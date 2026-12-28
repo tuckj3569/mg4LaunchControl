@@ -84,8 +84,8 @@ class GaugePopupTest {
             val prefs = Prefs(RuntimeEnvironment.getApplication())
             prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putInt("home_style", 1).putInt("bar_side", 1).putInt("vehicle_layout", if (classic) 2 else 1)
                 .putInt("theme_style", if (light) 1 else 2).putInt("theme_mode", if (light) 2 else 1).commit()
-            before(GaugeSet(prefs))
-            val on = if (held == null) SettingsActivity::class.java else VehicleActivity::class.java
+            if (held != null) prefs.raw.edit().putInt("better_widget", 1).commit(); before(GaugeSet(prefs))
+            val on = if (held == null) SettingsActivity::class.java else MainActivity::class.java
             val c = Robolectric.buildActivity(on, android.content.Intent(RuntimeEnvironment.getApplication(), on)).setup().visible()
             try {
                 val w = Open(c)
@@ -113,10 +113,10 @@ class GaugePopupTest {
     /** Tyres and Cluster, on or off, each with how to see it; in the settings all along. */
     @Test fun whereTheyAre() = window(before = {}) { w ->
         assertEquals("off until chosen", emptySet<GaugePlace>(), set.places); assertEquals("something to see all the same", 1, w.gauges().size)
-        assertTrue("said how, before anything is on", w.has(R.string.sg_where_tyres) && w.has(R.string.sg_where_cluster))
+        assertTrue("said how, before anything is on", w.has(R.string.better_where_gauges) && w.has(R.string.sg_where_cluster))
         w.press(R.string.cluster_tile); assertTrue(prefs.clusterNavTakeover); assertEquals(setOf(GaugePlace.CLUSTER), set.places)
         w.press(R.string.sg_undo); assertEquals(emptySet<GaugePlace>(), set.places)
-        w.pill(R.string.flow_opt_tyres).performClick(); w.lay(); assertEquals(page, set.places); assertTrue(w.gauges().single().demo)
+        w.pill(R.string.dock_home).performClick(); w.lay(); assertEquals(page, set.places); assertTrue(w.gauges().single().demo)
         w.press(R.string.cluster_tile); assertEquals(GaugePlace.entries.toSet(), set.places)
         w.press(R.string.sg_undo); assertFalse(prefs.clusterNavTakeover); assertEquals(page, set.places)
         w.press(R.string.sg_undo); assertEquals(emptySet<GaugePlace>(), set.places)
@@ -142,7 +142,7 @@ class GaugePopupTest {
     @Test fun themesOnlyForAll() = window { w ->
         assertEquals("the lit power follows the drive mode by itself", 5, listOf(2, 3, 4, 6, 7).map { set.look.theme(Gauge.DRIFT, it).cruise }.toSet().size)
         val was = prefs.themeAccent; w.press(R.string.sg_c_emerald); assertEquals(ColourTheme.EMERALD, set.look.theme); assertEquals(was, prefs.themeAccent)
-        for (gone in listOf(R.string.st_tab_home, R.string.st_theme_accent, R.string.sr_random, R.string.dm_eco, R.string.dm_sport, R.string.sh_more)) assertFalse(w.has(gone))
+        for (gone in listOf(R.string.st_theme_accent, R.string.sr_random, R.string.dm_eco, R.string.dm_sport, R.string.sh_more)) assertFalse(w.has(gone))
     }
 
     /** Opening a gauge's options leaves the cluster on its own, with gauges on the page or not. */
@@ -250,14 +250,8 @@ class GaugePopupTest {
         val asked = shadowOf(app).nextStartedActivity; assertEquals(SettingsActivity::class.java.name, asked.component!!.className)
         val c = Robolectric.buildActivity(SettingsActivity::class.java, asked).setup().visible()
         try { shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS); assertNotNull(GaugePopup.on(c.get())); assertNull("no other screen", shadowOf(c.get()).nextStartedActivity); GaugePopup.on(c.get())!!.close(); assertFalse(c.get().isFinishing); assertNull(GaugePopup.on(c.get())) } finally { c.pause().stop().destroy() }
-        val left = Robolectric.buildActivity(VehicleActivity::class.java).setup().visible(); GaugePopup.colours(left.get(), Gauge.ARC); assertNotNull(GaugePopup.on(left.get()))
+        val left = Robolectric.buildActivity(MainActivity::class.java).setup().visible(); GaugePopup.colours(left.get(), Gauge.ARC); assertNotNull(GaugePopup.on(left.get()))
         left.pause().stop(); assertNull("the page left", GaugePopup.on(left.get())); left.destroy()
-    }
-
-    /** With the other layout of the Vehicle page there are no sides: the cluster only, and it is said. */
-    @Test fun theOtherLayout() = window(classic = true, before = { it.gauges = listOf(Gauge.ARC); it.places = GaugePlace.entries.toSet() }) { w ->
-        assertTrue(w.has(R.string.cluster_tile) && w.has(R.string.sg_where_desc) && w.has(R.string.sg_where_cluster)); assertFalse(w.has(R.string.sg_where_tyres) || w.has(R.string.flow_opt_tyres))
-        w.press(R.string.sg_t_orb); assertEquals("seen where it can be, the page left as it was", listOf(Gauge.ARC, Gauge.ORB), GaugePlace.entries.map { set.spot(it).now }); assertEquals(0, w.rebuilt)
     }
 
     private fun fits() {

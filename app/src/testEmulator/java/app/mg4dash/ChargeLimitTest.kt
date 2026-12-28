@@ -147,60 +147,9 @@ class ChargeLimitTest : ChargeLimitBase() {
         waitFor("sent") { ChargeLimit.read() == 60 }
     }
 
-    private fun cell(a: MainActivity) = shown(a.window.decorView).filter { it.isLongClickable && at(it).top == 612 && at(it).height() == 96 && at(it).left >= 1321 }.minByOrNull { at(it).left }!!
-    private fun word(a: MainActivity) = all(cell(a)).filterIsInstance<TextView>().single()
-    private fun text(a: Activity, id: Int) = shown(a.window.decorView).filterIsInstance<TextView>().firstOrNull { it.text.toString() == a.getString(id) }
-
-    @Test fun aloneOverTheSimpleHome() {
-        battery(77); car(80)
-        val a = home(Tile.CHARGE_LIMIT)
-        waitFor("read") { word(a).text.toString() == a.getString(R.string.chg_limit_chip, 80) }
-        cell(a).performClick(); bench.idle(); bench.layout(a)
-        assertNotNull(text(a, R.string.sc_charge_limit)); assertNull("without the menu", text(a, R.string.sc_fog))
-        text(a, R.string.sc_close)!!.performClick(); bench.idle()
-        assertNull("gone with its box", ShortcutsPanel.panel); assertEquals(80, ChargeLimit.read())
-        cell(a).performClick(); bench.idle(); bench.layout(a)
-        values(a.window.decorView).single { it.text.toString() == "60 %" }.performClick()
-        assertNull(ShortcutsPanel.panel)
-        assertEquals("shown at once", a.getString(R.string.chg_limit_chip, 60), word(a).text.toString())
-        waitFor("sent") { ChargeLimit.read() == 60 }
-    }
 
     // ── The Simple home and the Energy page ──
 
-    /** Where the Simple home says [percent], from the left. */
-    private fun said(a: MainActivity, percent: Int) = shown(a.window.decorView).filterIsInstance<TextView>()
-        .filter { it.text.startsWith(a.getString(R.string.sh_limit, percent)) }.map { at(it).left }.sorted()
-
-    /** On the left pane's Energy page, and in the middle while a cable is in. */
-    @Test fun onTheSimpleHome() {
-        car(80)
-        for (plugged in listOf(false, true)) {
-            battery(51)
-            val without = energyHome(plugged); settle(without)
-            assertEquals("51 kWh: as before", emptyList<Int>(), said(without, 80) + said(without, 100))
-            assertTrue(bars(without).isNotEmpty() && bars(without).all { it.drag.limit == null && !it.drag.movable })
-            close()
-            battery(64)
-            val a = energyHome(plugged); val places = if (plugged) 2 else 1
-            waitFor("the car's limit, plugged $plugged") { said(a, 80).size == places }
-            said(a, 80).let { assertTrue("$it", it[0] < MIDDLE && (!plugged || it[1] >= MIDDLE)) }
-            assertEquals(List(places) { 80 }, bars(a).map { it.drag.limit }); assertTrue(bars(a).all { it.drag.movable })
-            close()
-        }
-    }
-
-    @Test fun setElsewhereWhileTheSimpleHomeIsShown() {
-        battery(64); car(80)
-        val a = energyHome(plugged = false)
-        waitFor("80 %") { said(a, 80).size == 1 }
-        CarProps.setInt(CarProps.CHRG_TRGT_SOC, CarProps.targetSocCode(60), "the stock app")
-        waitFor("read again by itself") { said(a, 60).size == 1 }
-        assertEquals(60, bars(a).single().drag.limit)
-        battery(51); bench.car.value = bench.car.value.copy(rangeKm = 101)
-        waitFor("a 51 kWh made sure of since") { bars(a).single().drag.limit == null }
-        assertTrue(said(a, 60).isEmpty())
-    }
 
     /** What [v] writes when drawn. */
     private fun written(v: View): List<String> {
@@ -332,15 +281,6 @@ class ChargeLimitTest : ChargeLimitBase() {
                 }
                 close()
             }
-            // The home's tile at its longest, and its box
-            car(100)
-            val a = home(Tile.CHARGE_LIMIT)
-            waitFor("$l tile") { word(a).text.toString() == a.getString(R.string.chg_limit_chip, 100) }
-            bench.layout(a); check("$l, tile", listOf(word(a)), lines = 2)
-            cell(a).performClick(); bench.idle(); bench.layout(a)
-            check("$l, box", values(a.window.decorView) + listOfNotNull(text(a, R.string.sc_charge_limit), text(a, R.string.sc_close)))
-            assertEquals("$l, box", ChargeLimit.CHOICES.size, values(a.window.decorView).size)
-            close()
         }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }

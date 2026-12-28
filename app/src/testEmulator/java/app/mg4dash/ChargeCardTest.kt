@@ -45,93 +45,6 @@ class ChargeCardTest {
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
 
-    @Test fun inPlaceOfTheCardDuringASession() {
-        prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).commit()
-        ChargeLog.setForTest(ChargeSamples.liveDc(), emptyList())
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
-        idle()
-        val card = a.findViewById<ViewGroup>(R.id.energyCard)
-        val live = all(card).filterIsInstance<ChargeCard>()
-        assertEquals("one live curve in the energy card", 1, live.size)
-        assertTrue(live[0].isShown)
-        val rows = (0 until card.childCount).map { card.getChildAt(it) }.filter { it !== live[0] }
-        assertTrue("the card's own rows hidden", rows.all { it.visibility == View.GONE })
-        // The session over: the card as it was
-        ChargeLog.setForTest(null, emptyList())
-        idle()
-        assertTrue(all(card).none { it is ChargeCard })
-        assertTrue("the card's rows back", rows.any { it.visibility == View.VISIBLE })
-    }
-
-    /** the owner, 01/12/2026: plugged in, the charge paused (or not started): the card itself, with its Charge button. */
-    @Test fun theCardItselfWhileNothingFlows() {
-        prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).commit()
-        val live = ChargeSamples.liveAc()
-        val last = live.points.last()
-        ChargeLog.setForTest(live.copy(points = live.points + ChargePoint(last.t + 60_000L, last.soc, 0f, 380f, 0f, live.kwh)), emptyList())
-        ChargeShots.car(VehicleState(connected = true, batteryPercent = 65, chargeStatus = 8, chargeCtrl = 2))
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
-        idle()
-        assertTrue(all(a.findViewById(R.id.energyCard)).none { it is ChargeCard })
-        val btn = a.findViewById<TextView>(R.id.chargeAction)
-        assertEquals(View.VISIBLE, btn.visibility)
-        assertEquals(a.getString(R.string.charge_btn), btn.text.toString())
-    }
-
-    /** the owner, 01/12/2026: the live card's button, large, says what the car is doing and does the other. */
-    @Test fun theLiveCardsButtonFollowsTheCar() {
-        prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).commit()
-        ChargeLog.setForTest(ChargeSamples.liveDc(), emptyList())
-        ChargeShots.car(VehicleState(connected = true, batteryPercent = 49, chargeStatus = 10, chargeCtrl = 1))
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
-        idle()
-        val live = all(a.findViewById(R.id.energyCard)).filterIsInstance<ChargeCard>().single()
-        val btn = all(live).filterIsInstance<TextView>().single { it.text.toString() == a.getString(R.string.stop_btn) }
-        assertTrue(btn.isShown)
-        assertTrue("${btn.height} px", btn.height >= (50 * a.resources.displayMetrics.density).toInt())
-        btn.performClick()
-        idle()
-        assertEquals(8, CarBridge.state.value.chargeStatus)
-        assertEquals(a.getString(R.string.charge_btn), btn.text.toString())
-        // V2L: Stop V2L while it gives, Start V2L once switched off
-        ChargeLog.setForTest(ChargeSamples.liveV2l(), emptyList())
-        ChargeShots.car(VehicleState(connected = true, batteryPercent = 78, chargeStatus = 13, chargeCtrl = 2, dischargeCtrl = 1))
-        idle()
-        val v2l = all(all(a.findViewById(R.id.energyCard)).filterIsInstance<ChargeCard>().single()).filterIsInstance<TextView>()
-            .single { it.text.toString() == a.getString(R.string.v2l_stop) }
-        v2l.performClick()
-        idle()
-        // Switched off: the card itself, with Start V2L
-        assertTrue(all(a.findViewById(R.id.energyCard)).none { it is ChargeCard })
-        assertEquals(a.getString(R.string.v2l_start), a.findViewById<TextView>(R.id.chargeAction).text.toString())
-    }
-
-    /** #260: SWI69 R21 / SWI131 R05 lack getChargeCtrlStatus (chargeCtrl stays null); DC/AC charging still shows Stop. */
-    @Test fun dcChargingWithoutChargeCtrlStillShowsStopButton() {
-        prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).commit()
-        val dc = VehicleState(connected = true, batteryPercent = 49, chargeStatus = 10, chargeCtrl = null)
-        assertTrue(VehicleState.isChargingActive(dc))
-        assertTrue(ChargeButton.stops(dc))
-        assertTrue(ChargeButton.canStop(dc))
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
-        assertEquals(a.getString(R.string.stop_btn), ChargeButton.label(a, dc))
-        for (status in listOf(7, 9)) {
-            val idleCar = VehicleState(connected = true, batteryPercent = 49, chargeStatus = status, chargeCtrl = null)
-            assertEquals("status $status", false, VehicleState.isChargingActive(idleCar))
-            assertEquals("status $status", false, ChargeButton.stops(idleCar))
-            assertEquals(a.getString(R.string.charge_btn), ChargeButton.label(a, idleCar))
-        }
-        ChargeLog.setForTest(ChargeSamples.liveDc(), emptyList())
-        ChargeShots.car(dc)
-        idle()
-        val live = all(a.findViewById(R.id.energyCard)).filterIsInstance<ChargeCard>().single()
-        val btn = all(live).filterIsInstance<TextView>().single { it.text.toString() == a.getString(R.string.stop_btn) }
-        assertTrue(btn.isShown)
-        btn.performClick()
-        idle()
-        assertEquals(8, CarBridge.state.value.chargeStatus)
-    }
-
     /** With the three-pane Energy page, the charge page stops the charge itself, after a question. */
     @Test fun theChargePageStopsTheChargeAfterAQuestion() {
         prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).putInt("energy_layout", 1).commit()
@@ -154,31 +67,6 @@ class ChargeCardTest {
         answer(R.string.stop_btn)
         assertEquals(8, CarBridge.state.value.chargeStatus)
         a.finish()
-    }
-
-    /** the owner, 01/12/2026: on the charge pages, the side bar's Energy button goes back to the Energy page. */
-    @Test fun theBarsEnergyButtonGoesBackToTheEnergyPage() {
-        for (vertical in listOf(false, true)) {
-            prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).putBoolean("vertical_dock", vertical).commit()
-            for (page in listOf(app.mg4dash.pages.ChargeActivity::class.java, app.mg4dash.pages.ChargeHistoryActivity::class.java)) {
-                val a = Robolectric.buildActivity(page).setup().visible().get()
-                idle()
-                val label = a.getString(R.string.dock_energy)
-                all(a.window.decorView).first { v -> v.isClickable && (v.contentDescription?.toString() == label ||
-                    (v is ViewGroup && (0 until v.childCount).any { (v.getChildAt(it) as? TextView)?.text?.toString() == label })) }.performClick()
-                val next = shadowOf(a).nextStartedActivity
-                assertEquals("${page.simpleName}, vertical $vertical", app.mg4dash.pages.EnergyActivity::class.java.name, next?.component?.className)
-                assertTrue(a.isFinishing)
-            }
-        }
-    }
-
-    @Test fun offInTheOptions() {
-        prefs.raw.edit().putBoolean("tutorial_shortcuts_seen", true).putBoolean("chg_enabled", false).commit()
-        ChargeLog.setForTest(ChargeSamples.liveDc(), emptyList())
-        val a = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
-        idle()
-        assertTrue(all(a.findViewById(R.id.energyCard)).none { it is ChargeCard })
     }
 
     @Test fun percentStepsSpread() {

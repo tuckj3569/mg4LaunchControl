@@ -58,9 +58,6 @@ class HomeThemeTest {
         lights(on = false); pass(21_000)
         assertEquals("style $style, lights off", listOf<Activity>(a), asked)
     }
-    @Test fun standardFollowsTheLights() = followsTheLights(0)
-    @Test fun simpleFollowsTheLights() = followsTheLights(1)
-
     /** A start by day: built dark until the car answers, then light without leaving the home. */
     private fun lightOnceTheCarAnswers(style: Int) {
         lights(on = false); Themes.readyForTest = false
@@ -79,21 +76,6 @@ class HomeThemeTest {
         home.start().resume()
         assertEquals("style $style", listOf<Activity>(a), asked)
     }
-    @Test fun standardBuiltOnceComingBack() = builtOnceComingBack(0)
-    @Test fun simpleBuiltOnceComingBack() = builtOnceComingBack(1)
-
-    /** A panel drawn in home's window is not taken away: the change waits for it to close. */
-    @Test fun aPanelOverHomeHoldsTheChange() {
-        lights(on = true)
-        val a = home(1); pass(6_000)
-        app.mg4dash.ui.Tutorial.show(a)
-        lights(on = false); pass(21_000)
-        assertEquals(emptyList<Activity>(), asked.toList())
-        a.findViewById<android.view.ViewGroup>(android.R.id.content).let { it.removeViewAt(it.childCount - 1) }
-        pass(6_000)
-        assertEquals(listOf<Activity>(a), asked)
-    }
-
     @Test fun theAppsDrawerFollowsTheLights() {
         home(1); asked.clear(); lights(on = true); pass(21_000); asked.clear()
         val a = Robolectric.buildActivity(app.mg4dash.apps.AppsActivity::class.java).setup().get(); pass(6_000)
@@ -102,6 +84,4 @@ class HomeThemeTest {
         assertEquals(1, asked.count { it === a })
     }
 
-    @Test fun standardLightOnceTheCarAnswers() = lightOnceTheCarAnswers(0)
-    @Test fun simpleLightOnceTheCarAnswers() = lightOnceTheCarAnswers(1)
 }

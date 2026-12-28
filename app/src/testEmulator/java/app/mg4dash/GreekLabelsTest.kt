@@ -54,19 +54,13 @@ class GreekLabelsTest {
         a.finish()
     }
 
-    @Test fun wholeOnThePagesAndCards() {
+    @Test fun wholeOnTheEnergyPage() {
         val sp = Prefs(RuntimeEnvironment.getApplication()).raw
         for (vertical in listOf(true, false)) for (style in 1..2) {
             val w = "${if (vertical) "side" else "bottom"} bar, style $style,"
             fun set(home: Int) = sp.edit().clear().putInt("theme_mode", 1).putInt("theme_style", style).putBoolean("vertical_dock", vertical).putInt("home_style", home).putBoolean("tutorial_shortcuts_seen", true)
-            set(0).commit()
-            check(VehicleActivity::class.java, "$w vehicle", R.string.ps_hint, *(if (vertical) intArrayOf(R.string.sr_custom_only) else intArrayOf()))
+            set(0).putBoolean("car_3d_pages", false).commit()
             check(EnergyActivity::class.java, "$w energy", R.string.en_last_year)
-            set(0).putString("home_layout", "full").putString("slots_full", "tl=climate;tc=map;tr=media;bl=energy;bc=consumption;br=trip").commit()
-            Prefs(RuntimeEnvironment.getApplication()).consumptionPeriod = 2
-            check(MainActivity::class.java, "$w small consumption card", R.string.en_last_year)
-            set(Prefs.STYLE_BIG).putString("home_layout_big", "big_band_bottom").putString("slots_big_band_bottom", "tl=climate;tr=media;b=energy").commit()
-            check(MainActivity::class.java, "$w climate quarter", R.string.big_more)
         }
         assertEquals(emptyList<String>(), faults)
     }

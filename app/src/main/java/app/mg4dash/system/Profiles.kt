@@ -66,7 +66,7 @@ object Profiles {
     /** Shared by every profile (the car, the system, the data, the climate, the state of the moment), by name. */
     val SHARED = setOf(
         // The car
-        "storage_clean_at", "clean_car_logs", "version", "paint", "roof", "wheel", "three_quarter", "car_3d", "rhd", "livery", "last_official",   // its look on the pages (CarLook, own file)
+        "storage_clean_at", "clean_car_logs", "version", "paint", "roof", "wheel", "three_quarter", "car_3d", "car_3d_pages", "rhd", "livery", "last_official",   // its look on the pages (CarLook, own file)
         "battery_kwh", "battery_model", "battery_shared_copy", "battery_shared_taken_over", "battery_nmc_seen", "battery_new_kwh", "heated_seats", "temp_offset", "charge_limit", "v2l_auto", "plug_energy_page", "plug_power_off", "kwh_price", "xpower", "true_soc",
         "rhd_cached", "force_rhd", "popup_frame", "volume_signal_taken_back", "volume_overlay_refused", "heat_seen", "heat_cfg_seat", "heat_cfg_wheel", "dash_display_off", "dash_display_off_boot", "hvac", "manual_dir", "manual_fan", "manual_recirc", "cap_current", "cap_current_drop",
         "cap_samples", "soh_drop", "soh_km", "soh_kwh", "last_soc", "ref_km", "ref_low", "ref_soc", "power_cons_source", "power_scale_kw",
@@ -93,7 +93,7 @@ object Profiles {
         // The volume bar in MG4Dash's style (one choice for the car)
         "volume_bar",
         // The state of the moment
-        "last_playing", "last_playing_at", "playing_before", "tutorial_pending", "tutorial_shortcuts_seen", app.mg4dash.ui.HomeChooser.PENDING,
+        "last_playing", "last_playing_at", "playing_before", "tutorial_pending", "tutorial_shortcuts_seen", "home_choice_pending",
     )
 
     /** Shared, by family: the energy monitor, the consumption curve, the car's windows, the trips list, the tutorial's steps seen, the 7" cluster. */

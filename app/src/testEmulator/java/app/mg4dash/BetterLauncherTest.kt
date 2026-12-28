@@ -1,0 +1,196 @@
+package app.mg4dash
+
+import android.content.Intent
+import android.graphics.Rect
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import app.mg4dash.car.CarBridge
+import app.mg4dash.car.VehicleState
+import app.mg4dash.pages.ClimateActivity
+import app.mg4dash.pages.VehicleActivity
+import app.mg4dash.showroom.AirFlow
+import app.mg4dash.showroom.Car3dCamera
+import app.mg4dash.showroom.TyreStatus
+import app.mg4dash.system.Prefs
+import app.mg4dash.system.WheelPage
+import app.mg4dash.ui.BetterLauncherHost
+import app.mg4dash.ui.BetterPane
+import app.mg4dash.ui.HeroClimatePanel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.TimeUnit
+
+/** The 3D launcher: one thing open at a time over the car, the bar at the bottom always there, and what opens the car asked twice. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [28], qualifiers = "en-w1920dp-h720dp-land-mdpi")
+class BetterLauncherTest {
+    private val ctx get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = Prefs(ctx)
+    private lateinit var before: VehicleState
+
+    @Before fun setUp() {
+        before = CarBridge.state.value
+        prefs.raw.edit().clear().putInt("heated_seats", 1).commit()
+        VehicleActivity.MOCK_LOCKED = true
+        CarBridge.testState {
+            it.copy(connected = true, hvacOn = true, driverTemp = 22f, outsideTemp = 30f, fanSpeed = 5, fanDirection = 0, autoOn = false, acOn = true,
+                ecoOn = false, recirc = 1, defrostFront = false, defrostRear = false, seatHeatL = 2, seatHeatR = 0, wheelHeat = 1, autoAirVolume = 1, chargeStatus = 0)
+        }
+    }
+
+    @After fun tearDown() { CarBridge.testState { before }; VehicleActivity.MOCK_LOCKED = true; prefs.raw.edit().clear().commit() }
+
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+    private fun lay(v: View) { v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1920, 720) }
+    private fun touch(v: View, action: Int) = SystemClock.uptimeMillis().let { v.dispatchTouchEvent(MotionEvent.obtain(it, it, action, 5f, 5f, 0)) }
+    private fun air(v: View): AirFlow? = v as? AirFlow ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { air(g.getChildAt(it)) } }
+
+    private fun home(intent: Intent = Intent(ctx, MainActivity::class.java), test: (MainActivity, BetterLauncherHost) -> Unit) {
+        val c = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        try { repeat(3) { lay(c.get().window.decorView); pass(400) }; test(c.get(), c.get().host!!) } finally { c.pause().stop().destroy() }
+    }
+    private fun settle(a: MainActivity) = repeat(3) { lay(a.window.decorView); pass(400) }
+    private fun box(v: View) = Rect().also { r -> val at = IntArray(2); v.getLocationInWindow(at); r.set(at[0], at[1], at[0] + v.width, at[1] + v.height) }
+
+    @Test fun `each button opens its drawer alone and closes it again`() = home { a, h ->
+        assertNull(h.pane)
+        val drawers = mapOf(BetterPane.CAR to h.drive.view, BetterPane.APPS to h.apps.view, BetterPane.ENERGY to h.energy.view, BetterPane.KEEPER to h.keeper.view, BetterPane.MEDIA to h.sources.view)
+        for ((pane, view) in drawers) {
+            h.bottom.button(pane).performClick(); settle(a)
+            assertEquals(pane, h.pane)
+            for ((p, v) in drawers) assertEquals("$p with $pane open", if (p == pane) View.VISIBLE else View.GONE, v.visibility)
+            assertTrue(h.bottom.button(pane).isSelected)
+            // Between the two bars, on the screen
+            val b = box(view); val screen = Rect(0, 80, 1920, box(h.bottom.view).top)
+            assertTrue("$pane at $b in $screen", screen.contains(b))
+        }
+        h.bottom.button(BetterPane.MEDIA).performClick(); settle(a)
+        assertNull(h.pane)
+        assertTrue(drawers.values.all { it.visibility == View.GONE })
+    }
+
+    @Test fun `the climate opens over everything and leaves the bar in reach`() = home { a, h ->
+        h.open(BetterPane.CAR); settle(a)
+        h.bottom.climate.performClick(); settle(a)
+        assertTrue(h.climateOpen); assertNull(h.pane)
+        val p = h.climate
+        assertEquals(1920, p.backdrop.width); assertEquals(720, p.backdrop.height)
+        val boxes = (0 until p.view.childCount).map(p.view::getChildAt).filter { it.visibility == View.VISIBLE }.map(::box) + box(h.bottom.view) + box(h.top.battery) + box(h.top.profile)
+        assertEquals(7, boxes.size)
+        for (i in boxes.indices) for (j in 0 until i) assertFalse("${boxes[i]} ${boxes[j]}", Rect.intersects(boxes[i], boxes[j]))
+        h.bottom.climate.performClick(); settle(a)
+        assertFalse(h.climateOpen)
+    }
+
+    @Test fun `two quick touches on the outlets both count, and the last outlet stays open`() = home { _, h ->
+        val p = h.climate
+        p.zFeet.view.performClick(); p.zScreen.view.performClick()
+        assertEquals(5, CarBridge.state.value.fanDirection)
+        p.zFace.view.performClick(); p.zFeet.view.performClick(); p.zScreen.view.performClick()
+        assertEquals(4, CarBridge.state.value.fanDirection)
+    }
+
+    @Test fun `in AUTO the air comes from the outlets the car opened`() = home { _, h ->
+        val p = h.climate
+        p.render(CarBridge.state.value.copy(autoOn = true, fanDirection = 2))
+        val air = air(p.backdrop)!!
+        assertFalse(air.face); assertTrue(air.feet); assertFalse(air.screen)
+        assertEquals(HeroClimatePanel.Lit.AUTO, p.zFeet.lit); assertEquals(HeroClimatePanel.Lit.OFF, p.zFace.lit)
+        assertEquals("AUTO", p.fanVal.text.toString())
+    }
+
+    @Test fun `held, minus stops at the lowest fan, pressed again there it turns the climate off`() = home { a, h ->
+        h.climate(true); settle(a)
+        val p = h.climate
+        touch(p.fanDownBtn, MotionEvent.ACTION_DOWN); pass(6_000); touch(p.fanDownBtn, MotionEvent.ACTION_UP)
+        assertEquals(VehicleState.FAN_MIN, CarBridge.state.value.fanSpeed); assertEquals(true, CarBridge.state.value.hvacOn)
+        touch(p.fanDownBtn, MotionEvent.ACTION_DOWN); touch(p.fanDownBtn, MotionEvent.ACTION_UP)
+        assertEquals(false, CarBridge.state.value.hvacOn)
+        pass(100); assertEquals("Off", h.bottom.temperature.text.toString())
+    }
+
+    @Test fun `the bar's heating is the car's, and gone when the car lacks it or it is hidden`() = home { _, h ->
+        assertEquals(2, h.bottom.seatL.level); assertEquals(0, h.bottom.seatR.level); assertEquals(1, h.bottom.wheel.level)
+        assertEquals(View.VISIBLE, h.bottom.seatL.view.visibility)
+        prefs.raw.edit().putInt("heated_seats", 2).commit()
+        h.bottom.render(CarBridge.state.value)
+        assertEquals(View.GONE, h.bottom.seatL.view.visibility); assertEquals(View.GONE, h.bottom.seatR.view.visibility)
+    }
+
+    @Test fun `unlocking and venting ask for a second touch, locking does not`() = home { _, h ->
+        var asked = 0
+        h.doorToggleForTest = { asked++ }
+        pass(1_000)
+        for (lock in listOf(h.drive.lock, h.keeper.lock)) {
+            asked = 0
+            lock.view.performClick(); assertEquals("asks first", 0, asked)
+            lock.view.performClick(); assertEquals(1, asked)
+        }
+        VehicleActivity.MOCK_LOCKED = false; pass(1_000)
+        asked = 0
+        h.keeper.lock.view.performClick(); assertEquals("locks at once", 1, asked)
+        val words = h.keeper.vent.said.toString()
+        h.keeper.vent.view.performClick()
+        assertFalse("asks", words == h.keeper.vent.said.toString())
+    }
+
+    @Test fun `a wheel button or another page opens its own drawer of the home`() {
+        assertEquals(VehicleActivity.MODE_CLIMATE, WheelPage.CLIMATE.intent(ctx).getIntExtra(VehicleActivity.EXTRA_MODE, -1))
+        assertEquals(VehicleActivity.MODE_VEHICLE, WheelPage.VEHICLE.intent(ctx).getIntExtra(VehicleActivity.EXTRA_MODE, -1))
+        assertEquals(MainActivity::class.java.name, ClimateActivity.open(ctx).component!!.className)
+        home(ClimateActivity.open(ctx)) { _, h -> assertTrue(h.climateOpen) }
+        home(VehicleActivity.open(ctx, VehicleActivity.MODE_KEEPER)) { _, h -> assertEquals(BetterPane.KEEPER, h.pane) }
+        home(VehicleActivity.open(ctx, VehicleActivity.MODE_GAUGES)) { _, h -> assertNull(h.pane); assertEquals(1, h.widget.mode) }
+    }
+
+    @Test fun `the Home key and Back close what is open`() = home { a, h ->
+        h.open(BetterPane.ENERGY); @Suppress("DEPRECATION") a.onBackPressed()
+        assertNull(h.pane); assertFalse(a.isFinishing)
+        h.climate(true)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(a, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        assertFalse(h.climateOpen)
+    }
+
+    @Test fun `the tyres' figures are in the drawer and their alert on the car`() = home { _, h ->
+        h.tyre(0, "1.6 bar", 20, TyreStatus.from(160, 1))
+        h.drive.open(1); h.open(BetterPane.CAR); pass(600)
+        assertEquals(1, h.drive.tab); assertEquals(BetterPane.CAR, h.pane)
+    }
+
+    @Test fun `the swipe's page is kept`() {
+        home { _, h -> assertEquals(0, h.widget.mode); h.widget.show(1) }
+        home { _, h -> assertEquals(1, h.widget.mode) }
+    }
+
+    @Test fun `the whole car stays in its room at home and beside the charge`() {
+        val ends = listOf(-.95f, .95f).flatMap { x -> listOf(-2.1f, 2.0f).flatMap { z -> listOf(.05f, 1.1f).map { y -> Triple(x, y, z) } } } +
+            listOf(-.6f, .6f).flatMap { x -> listOf(-1.6f, .2f).map { z -> Triple(x, 1.52f, z) } }
+        for ((name, c) in listOf("home" to Car3dCamera.heroHome(960f, 376f, 1053f, 526f), "energy" to Car3dCamera.heroEnergy(1010f, 376f, 946f, 526f))) for ((x, y, z) in ends) {
+            val (px, py) = c.shows(x, y, z)
+            assertTrue("$name across $px at $x $y $z", px in 408f..1512f)
+            assertTrue("$name down $py at $x $y $z", py in 80f..640f)
+        }
+    }
+
+    @Test fun `the options open over the climate`() = home { _, h ->
+        h.climate(true); h.climate.showOptions(); pass(200)
+        assertTrue(ShadowDialog.getLatestDialog().isShowing); ShadowDialog.getLatestDialog().dismiss()
+    }
+}

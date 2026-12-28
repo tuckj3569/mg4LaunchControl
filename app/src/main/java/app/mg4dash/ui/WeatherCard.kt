@@ -32,7 +32,7 @@ class WeatherCard(context: Context, private val daily: Boolean) : HomeCard {
     }
 
     /** Its content (the home screen moves it clear of MG's fog light button in the top left place). */
-    val weather = WeatherCompact(context).apply { tight = !Dock.vertical(context) }
+    val weather = WeatherCompact(context)
 
     init {
         (view as LinearLayout).addView(weather, LinearLayout.LayoutParams(-1, -1))

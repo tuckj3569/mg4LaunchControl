@@ -103,4 +103,66 @@
     <string name="hero_intake_fresh" translatable="false">Fresh air</string>
     <string name="hero_intake_inner" translatable="false">Recirc</string>
     <string name="hero_intake_auto" translatable="false">Auto air</string>
+    <string name="better_car" translatable="false">Car</string>
+    <string name="better_apps" translatable="false">Apps</string>
+    <string name="better_energy" translatable="false">Energy</string>
+    <string name="better_keeper" translatable="false">Climate keeper</string>
+    <string name="better_close" translatable="false">Close</string>
+    <string name="better_home" translatable="false">Home</string>
+    <string name="better_phone" translatable="false">Phone</string>
+    <string name="better_nav" translatable="false">Navigation</string>
+    <string name="better_media" translatable="false">Media source</string>
+    <string name="better_settings" translatable="false">Settings</string>
+    <string name="better_all_apps" translatable="false">All apps</string>
+    <string name="better_add" translatable="false">Add</string>
+    <string name="better_360" translatable="false">360 camera</string>
+    <string name="better_remove" translatable="false">Remove %1$s from this panel?</string>
+    <string name="better_low" translatable="false">Low</string>
+    <string name="better_med" translatable="false">Med</string>
+    <string name="better_high" translatable="false">High</string>
+    <string name="better_one_pedal" translatable="false">1-Pedal</string>
+    <string name="better_lane" translatable="false">Lane assist</string>
+    <string name="better_aeb" translatable="false">Auto braking</string>
+    <string name="better_paint" translatable="false">Style / paint</string>
+    <string name="better_more_aids" translatable="false">More driving settings</string>
+    <string name="better_max" translatable="false">Max</string>
+    <string name="better_start_charge" translatable="false">Start charge</string>
+    <string name="better_stop_charge" translatable="false">Stop charge</string>
+    <string name="better_v2l_start" translatable="false">Start V2L</string>
+    <string name="better_v2l_stop" translatable="false">Stop V2L</string>
+    <string name="better_ac_current" translatable="false">Charging current</string>
+    <string name="better_limit_title" translatable="false">Charge limit</string>
+    <string name="better_plug_lock" translatable="false">Plug lock</string>
+    <string name="better_heating" translatable="false">Battery heating</string>
+    <string name="better_details" translatable="false">Charging details</string>
+    <string name="better_trips" translatable="false">Trips</string>
+    <string name="better_vent" translatable="false">Vent windows</string>
+    <string name="better_max_heat" translatable="false">Max heat</string>
+    <string name="better_max_cool" translatable="false">Max cool</string>
+    <string name="better_lock" translatable="false">Lock doors</string>
+    <string name="better_tap_again" translatable="false">Tap again</string>
+    <string name="better_usb" translatable="false">USB</string>
+    <string name="better_bt" translatable="false">Bluetooth</string>
+    <string name="better_dab" translatable="false">DAB</string>
+    <string name="better_fm" translatable="false">FM</string>
+    <string name="better_online" translatable="false">Online</string>
+    <string name="better_aa" translatable="false">Android Auto</string>
+    <string name="better_cp" translatable="false">CarPlay</string>
+    <string name="better_sound" translatable="false">Sound settings</string>
+    <string name="better_no_online" translatable="false">No online player has been used yet</string>
+    <string name="better_radio" translatable="false">Radio</string>
+    <string name="better_temp" translatable="false">Temperature: opens the climate screen</string>
+    <string name="better_stock_climate" translatable="false">Stock climate screen</string>
+    <string name="better_open" translatable="false">Open</string>
+    <string name="better_battery" translatable="false">Battery %1$d %%</string>
+    <string name="better_battery_plain" translatable="false">Battery</string>
+    <string name="better_motor" translatable="false">Motor %1$s kW</string>
+    <string name="better_media_open" translatable="false">Choose the media source</string>
+    <string name="better_brightness" translatable="false">Brightness</string>
+    <string name="better_mode" translatable="false">Drive mode</string>
+    <string name="better_regen" translatable="false">Regeneration</string>
+    <string name="better_not_plugged" translatable="false">Not plugged in</string>
+    <string name="better_quick" translatable="false">Quick cabin</string>
+    <string name="better_page_style" translatable="false">Style of the other pages</string>
+    <string name="better_where_gauges" translatable="false">Home: swipe up or down on the music, at the right of the car.</string>
 </resources>

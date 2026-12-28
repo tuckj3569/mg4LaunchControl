@@ -2,7 +2,6 @@ package app.mg4dash
 
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import app.mg4dash.pages.VehicleActivity
 import app.mg4dash.showroom.Car3dCamera
 import app.mg4dash.showroom.Car3dMatrix
@@ -12,16 +11,14 @@ import app.mg4dash.showroom.Car3dView
 import app.mg4dash.showroom.CarFloor
 import app.mg4dash.showroom.CarLook
 import app.mg4dash.showroom.CarMotion
-import app.mg4dash.showroom.CarStage
-import app.mg4dash.showroom.FloorOverlay
 import app.mg4dash.showroom.PaintShop
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.Profiles
+import app.mg4dash.ui.BetterPane
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
-/** The car in 3D on the Vehicle page: only when chosen, at the picture's own place, still when the car is, and the picture whenever it cannot be. */
+/** The car in 3D: at the picture's own place, still when the car is, and one and the same for the whole home. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [28], qualifiers = "en-w1920dp-h720dp-land-mdpi")
@@ -49,17 +46,6 @@ class Car3dTest {
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
     private fun lay(v: View) { v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1920, 720) }
-    private fun stageOf(a: VehicleActivity) = a.javaClass.getDeclaredField("stage").apply { isAccessible = true }.get(a) as CarStage
-    private fun <T : View> find(v: View, c: Class<T>): T? =
-        if (c.isInstance(v)) c.cast(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it), c) } }
-    /** As when its first picture reaches the screen: there is no graphics chip here. */
-    private fun shows(v: Car3dView, on: Boolean) { Car3dView::class.java.getDeclaredMethod("setShowing", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(v, on) }
-
-    private fun page(test: (VehicleActivity, CarStage) -> Unit) {
-        val c = Robolectric.buildActivity(VehicleActivity::class.java).setup()
-        try { lay(c.get().window.decorView); pass(50); test(c.get(), stageOf(c.get())) } finally { c.pause().stop().destroy() }
-    }
-
     // ── The model ──
 
     @Test fun `the packed car has every part the app moves or lights, and nothing out of its bounds`() {
@@ -238,19 +224,23 @@ class Car3dTest {
         assertTrue("drift chase swings yaw with steering", abs(Car3dCamera.turn(baseCam.yaw, v.shot(0).camera.yaw)) > .05f)
     }
 
-    // ── The setting ──
+    // ── The home ──
 
-    @Test fun `off by default, and the same for every profile`() {
-        assertFalse(Prefs(ctx).car3d)
-        assertTrue(Profiles.classified("car_3d")); assertFalse(Profiles.isPersonal("car_3d"))
+    @Test fun `the home shows one 3D car, still there whatever is opened over it`() {
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            pass(50)
+            val h = c.get().host!!; val car = h.stage.car3d
+            assertFalse(h.stage.xrayMode)
+            h.open(BetterPane.ENERGY); pass(400)
+            assertTrue("see-through beside the charge", h.stage.xrayMode); assertSame(car, h.stage.car3d); assertTrue(car.isAttachedToWindow)
+            h.climate(true); pass(400)
+            assertFalse(h.stage.xrayMode); assertTrue(car.isAttachedToWindow)
+        } finally { runCatching { c.pause().stop().destroy() } }
     }
 
-    @Test fun `turned on in the settings, it is there on the way back to the page`() {
-        val c = Robolectric.buildActivity(VehicleActivity::class.java).setup()
-        try {
-            pass(50); assertNull(c.get().hero)
-            c.pause().stop(); Prefs(ctx).car3d = true
-            c.start().resume(); pass(50); assertNotNull(c.get().hero)
-        } finally { runCatching { c.pause().stop().destroy() } }
+    @Test fun `the 3D pages are the same for every profile`() {
+        assertTrue(Prefs(ctx).car3d)
+        assertTrue(Profiles.classified("car_3d_pages")); assertFalse(Profiles.isPersonal("car_3d_pages"))
     }
 }

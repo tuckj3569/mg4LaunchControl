@@ -37,10 +37,10 @@ class SettingsTabsTest {
 
     /** The settings of the old Home, Appearance, Vehicle, 4G data and System tabs still in the Settings page. */
     private val settings = listOf(
-        R.string.ly_edit, R.string.st_cards_offered, R.string.tu_show, R.string.st_bar, R.string.st_wide_bar, R.string.st_shortcuts_menu,
+        R.string.tu_show, R.string.st_shortcuts_menu,
         R.string.st_theme_mode, R.string.st_night_sun, R.string.st_panel_outline,
         R.string.st_theme_bg, R.string.st_theme_accent,
-        R.string.st_sound_boot_trigger, R.string.st_lang_formats, R.string.st_own_keyboard, R.string.bg_home_dark, R.string.bg_home_light, R.string.bg_splash,
+        R.string.st_sound_boot_trigger, R.string.st_lang_formats, R.string.st_own_keyboard, R.string.bg_splash,
         R.string.du_tab, R.string.st_tab_windows, R.string.wh_title, R.string.du_radars, R.string.st_check_updates, R.string.st_replace, R.string.st_valet, R.string.st_update_auto, R.string.st_update_beta,
         R.string.un_button, R.string.bk_save, R.string.bk_restore, R.string.bk_history, R.string.bk_token, R.string.st_compat_run, R.string.st_log,
         R.string.st_adb_start, R.string.cabin_title,
