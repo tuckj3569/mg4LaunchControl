@@ -27,7 +27,8 @@ import app.mg4dash.ui.Windows
  * once with each choice. A touch beside the panel closes it.
  */
 object StyleWindow {
-    fun show(a: Activity, look: CarLook, changed: () -> Unit) {
+    /** [open]: the window is there, [ROOM] of the screen's right taken; false once it closes. */
+    fun show(a: Activity, look: CarLook, open: (Boolean) -> Unit = {}, changed: () -> Unit) {
         val k = Kit(a)
         lateinit var dialog: android.app.Dialog
         val name = Better.text(a, "", 20f, Better.SUB)
@@ -53,7 +54,20 @@ object StyleWindow {
             name.text = look.name(a)
             content.removeAllViews()
             fun title(res: Int, top: Int) = content.addView(Better.text(a, a.getString(res), 20f, Better.SUB, medium = true), k.lp(-1, -2, t = top, b = 8))
-            title(R.string.sr_roof, 0)
+            title(R.string.better_wheels, 0)
+            CarLook.Wheel.values().toList().chunked(2).forEachIndexed { r, pair ->
+                content.addView(k.row().apply {
+                    pair.forEachIndexed { i, w ->
+                        addView(option(a, k, a.getString(w.nameRes) + "\n" + a.getString(w.about), look.wheel == w) { pick { look.wheel = w } }, k.lp(0, k.dp(76), 1f, l = 8 * i))
+                    }
+                }, k.lp(-1, -2, t = if (r > 0) 8 else 0))
+            }
+            title(R.string.better_spoiler, 18)
+            content.addView(k.row().apply {
+                for (on in listOf(true, false)) addView(option(a, k, a.getString(if (on) R.string.better_spoiler_on else R.string.better_spoiler_off), look.spoiler == on) { pick { look.spoiler = on } },
+                    k.lp(0, k.dp(56), 1f, l = if (on) 0 else 8))
+            }, k.lp(-1, -2))
+            title(R.string.sr_roof, 18)
             content.addView(k.row().apply {
                 for (black in listOf(false, true)) addView(option(a, k, a.getString(if (black) R.string.sr_roof_black else R.string.sr_roof_body), look.roof == black) { pick { look.roof = black } },
                     k.lp(0, k.dp(56), 1f, l = if (black) 8 else 0))
@@ -77,6 +91,8 @@ object StyleWindow {
             // Nothing over the car but the panel
             it.window?.run { setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); setLayout(-1, -1) }
         })
+        dialog.setOnDismissListener { open(false) }
+        open(true)
     }
 
     private fun plate(a: Activity, on: Boolean) = Better.shape(a, if (on) Better.faded(Better.BLUE, 0x55) else Better.TILE, 14, if (on) Better.BLUE else Better.EDGE, if (on) 2f else 1f)
@@ -112,4 +128,6 @@ object StyleWindow {
     }
 
     private const val WIDTH = 500
+    /** Dp at the right of the screen under the window, its margins with it. */
+    internal const val ROOM = WIDTH + 32
 }

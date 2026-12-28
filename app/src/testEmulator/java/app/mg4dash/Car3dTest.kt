@@ -58,20 +58,23 @@ class Car3dTest {
         assertEquals("every material but the X-ray car's own", Car3dModel.Use.entries.filter { it <= Car3dModel.Use.INDICATOR }.toSet(), uses)
         val vertices = m.vertices.capacity() / Car3dModel.VERTEX_BYTES
         val index = m.indices.duplicate().order(m.indices.order()).asShortBuffer()
-        var triangles = 0
+        var triangles = 0; val chosen = HashMap<String, Int>()
         m.parts.forEachIndexed { i, p ->
             assertTrue("${p.name} after its parent", p.parent < i)
             for (d in p.draws) {
                 assertTrue(d.index >= 0 && d.index + d.count <= index.capacity() && d.count % 3 == 0)
                 val last = (d.index until d.index + d.count).maxOf { index[it].toInt() and 0xFFFF }
                 assertTrue("${p.name}: vertex ${d.vertex + last} of $vertices", d.vertex + last < vertices)
-                triangles += d.count / 3
+                if (p.only == null) triangles += d.count / 3 else chosen.merge(p.only!!, d.count / 3, Int::plus)
             }
             if (p.draws.any { it.use.light }) assertTrue("${p.name} glows somewhere", p.glows.isNotEmpty())
         }
         // The spoiler's brake light: one spot, in the middle of the car
-        val high = m.parts.first { it.name == "spoiler_brake_light" }
+        val high = m.parts.first { it.name == "spoiler_lamp" }
         assertEquals(listOf(Car3dModel.Use.BRAKE), high.draws.map { it.use }); assertEquals(1, high.glows.size); assertEquals(0f, high.glows[0].at[0], .005f); assertFalse(high.glows[0].front)
+        // One wheel and one end of the roof at a time, the heaviest ones
+        val (ends, wheels) = chosen.entries.partition { it.key == "spoiler" || it.key == "lip" }
+        triangles += ends.maxOf { it.value } + wheels.maxOf { it.value }
         // The head unit draws this many; a much heavier model has to be measured on it first
         assertTrue("$triangles triangles", triangles in 50_000..100_000)
     }

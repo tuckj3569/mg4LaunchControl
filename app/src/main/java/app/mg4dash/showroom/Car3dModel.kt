@@ -26,8 +26,11 @@ internal class Car3dModel(val parts: List<Part>, val vertices: ByteBuffer, val i
     /** A light's halo: its place and spread from the part's pivot, at the front or the rear of the car. */
     class Glow(val at: FloatArray, val size: FloatArray, val front: Boolean)
 
-    /** [parent]: its place in [parts], always before it, -1 for the car itself; [at] its pivot from the parent's. */
-    class Part(val name: String, val parent: Int, val at: FloatArray, val draws: List<Draw>, val glows: List<Glow>)
+    /**
+     * [parent]: its place in [parts], always before it, -1 for the car itself; [at] its pivot from the parent's; [only]: one of the
+     * driver's choices (a wheel's id, "spoiler", "lip" for the roof without one), drawn when it is the one chosen, null always.
+     */
+    class Part(val name: String, val parent: Int, val at: FloatArray, val draws: List<Draw>, val glows: List<Glow>, val only: String? = null)
 
     companion object {
         const val VERTEX_BYTES = 16
@@ -60,7 +63,8 @@ internal class Car3dModel(val parts: List<Part>, val vertices: ByteBuffer, val i
                 val parent = if (j.isNull("parent")) -1 else names.getValue(j.getString("parent"))
                 Part(j.getString("name"), parent, j.getJSONArray("at").floats(),
                     j.getJSONArray("draws").map { d -> Draw(Use.valueOf(d.getString("use").uppercase(java.util.Locale.ROOT)), d.getInt("vertex"), d.getInt("index"), d.getInt("count")) },
-                    j.optJSONArray("glows")?.map { g -> Glow(g.getJSONArray("at").floats(), g.getJSONArray("size").floats(), g.getBoolean("front")) }.orEmpty())
+                    j.optJSONArray("glows")?.map { g -> Glow(g.getJSONArray("at").floats(), g.getJSONArray("size").floats(), g.getBoolean("front")) }.orEmpty(),
+                    j.optString("only").ifEmpty { null })
                     .also { names[it.name] = names.size }
             }
             return Car3dModel(list, part(HEAD_BYTES + length, vertexBytes), part(HEAD_BYTES + length + vertexBytes, indexBytes), head.getDouble("unit").toFloat())

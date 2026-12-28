@@ -19,6 +19,8 @@ import zlib
 from array import array
 from pathlib import Path
 
+import car3d_styles
+
 VERSION = 1
 UNIT = 1 / 12000  # metres: 0.08 mm, up to 2.7 m from the pivot
 OUT = Path(__file__).resolve().parent.parent / "app/src/main/assets/showroom/car3d.bin"
@@ -141,36 +143,15 @@ def pack(glb: Glb):
     kinds = [MATERIALS[m["name"]] for m in glb.json["materials"]]
     vertices, indices, parts, triangles = bytearray(), array("H"), [], 0
 
-    # Parents first, so that the app can place each part from the ones before it
-    order, origins, waiting = [], {}, [i for i in range(len(nodes)) if i not in parent]
-    while waiting:
-        i = waiting.pop(0)
-        order.append(i)
-        base = origins[parent[i]] if i in parent else (0, 0, 0)
-        origins[i] = [a + b for a, b in zip(base, nodes[i].get("translation", (0, 0, 0)))]
-        waiting += nodes[i].get("children", [])
-
-    for i in order:
-        node = nodes[i]
-        part = {"name": names[i], "parent": names[parent[i]] if i in parent else None, "at": node.get("translation", [0, 0, 0]), "draws": []}
+    def write(name, above, at, groups, origin, only=None):
+        nonlocal triangles
+        part = {"name": name, "parent": above, "at": at, "draws": []}
+        if only:
+            part["only"] = only
         parts.append(part)
-        if "mesh" not in node:
-            continue
-        groups = {}
-        for prim in glb.json["meshes"][node["mesh"]]["primitives"]:
-            kind = kinds[prim["material"]]
-            pos, nrm, uv = (glb.values(prim["attributes"][a]) for a in ("POSITION", "NORMAL", "TEXCOORD_0"))
-            idx = glb.values(prim["indices"])
-            for t in range(0, len(idx), 3):
-                cell = cell_of(uv[2 * idx[t]], uv[2 * idx[t] + 1])
-                tri = [(pos[3 * j:3 * j + 3], nrm[3 * j:3 * j + 3]) for j in idx[t:t + 3]]
-                use = kind
-                if kind == "parts" and part["name"] == "body" and cell == ROOF_CELL and any(abs(p[0]) > SPLIT_SPOILER_X or p[2] > -1.4 for p, _ in tri):
-                    use = "roof"
-                groups.setdefault(use, []).append((tri, cell))
         lit = [tri for kind in LIGHTS for tri, _ in groups.get(kind, [])]
         if lit:
-            part["glows"] = glows(lit, origins[i])
+            part["glows"] = glows(lit, origin)
         for use, tris in groups.items():
             # A vertex number is 16-bit: a big group goes in several draws
             seen, first_index, first_vertex = {}, len(indices), len(vertices) // 16
@@ -183,20 +164,57 @@ def pack(glb: Glb):
                 if len(seen) > 65532:
                     close()
                     seen, first_index, first_vertex = {}, len(indices), len(vertices) // 16
-                rgb = (0, 0, 0) if use in LIGHTS else colours[cell]
+                # A palette cell, or a colour and gloss of its own
+                rgb, gloss = (cell[:3], cell[3]) if isinstance(cell, tuple) else (colours[cell], GLOSS.get(cell, GLOSS_DEFAULT))
+                if use in LIGHTS:
+                    rgb = (0, 0, 0)
                 for p, n in tri:
                     q = [round(c / UNIT) for c in p]
                     if max(map(abs, q)) > 32767:
-                        raise ValueError(f"{part['name']} is too far from its pivot: {list(p)}")
+                        raise ValueError(f"{name} is too far from its pivot: {list(p)}")
                     length = math.hypot(*n) or 1
-                    v = struct.pack("<3hh3bB4B", *q, 0, *(max(-127, min(127, round(c / length * 127))) for c in n), 0, *rgb, GLOSS.get(cell, GLOSS_DEFAULT))
-                    at = seen.get(v)
-                    if at is None:
-                        at = seen[v] = len(seen)
+                    v = struct.pack("<3hh3bB4B", *q, 0, *(max(-127, min(127, round(c / length * 127))) for c in n), 0, *rgb, gloss)
+                    at_ = seen.get(v)
+                    if at_ is None:
+                        at_ = seen[v] = len(seen)
                         vertices.extend(v)
-                    indices.append(at)
+                    indices.append(at_)
                 triangles += 1
             close()
+
+    # Parents first, so that the app can place each part from the ones before it
+    order, origins, waiting = [], {}, [i for i in range(len(nodes)) if i not in parent]
+    while waiting:
+        i = waiting.pop(0)
+        order.append(i)
+        base = origins[parent[i]] if i in parent else (0, 0, 0)
+        origins[i] = [a + b for a, b in zip(base, nodes[i].get("translation", (0, 0, 0)))]
+        waiting += nodes[i].get("children", [])
+
+    for i in order:
+        node = nodes[i]
+        name, above = names[i], names[parent[i]] if i in parent else None
+        at = node.get("translation", [0, 0, 0])
+        if "mesh" not in node:
+            parts.append({"name": name, "parent": above, "at": at, "draws": []})
+            continue
+        groups = {}
+        for prim in glb.json["meshes"][node["mesh"]]["primitives"]:
+            kind = kinds[prim["material"]]
+            pos, nrm, uv = (glb.values(prim["attributes"][a]) for a in ("POSITION", "NORMAL", "TEXCOORD_0"))
+            idx = glb.values(prim["indices"])
+            for t in range(0, len(idx), 3):
+                cell = cell_of(uv[2 * idx[t]], uv[2 * idx[t] + 1])
+                tri = [(pos[3 * j:3 * j + 3], nrm[3 * j:3 * j + 3]) for j in idx[t:t + 3]]
+                use = kind
+                if kind == "parts" and name == "body" and cell == ROOF_CELL and any(abs(p[0]) > SPLIT_SPOILER_X or p[2] > -1.4 for p, _ in tri):
+                    use = "roof"
+                groups.setdefault(use, []).append((tri, cell))
+        # What the driver chooses is in parts of its own, on this one
+        groups, extra = car3d_styles.split(name, groups)
+        write(name, above, at, groups, origins[i])
+        for own, only, some in extra:
+            write(own, name, [0, 0, 0], some, origins[i], only)
     return {"unit": UNIT, "vertices": len(vertices) // 16, "indices": len(indices), "triangles": triangles, "parts": parts}, vertices, indices
 
 

@@ -96,20 +96,21 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     /** The driver's own paint and roof. */
     fun paint(look: CarLook, light: Boolean) {
         val p = look.paint; val black = look.roof
-        val key = listOf(p.id, black, light)
+        val shown = look.parts
+        val key = listOf(p.id, black, light, shown)
         if (key == lookKey) return
         lookKey = key
         val c = p.linear
         val (metal, gloss) = when (p.finish) {
             CarPaint.Finish.SOLID -> 0f to 1f; CarPaint.Finish.METAL -> .55f to 1f; CarPaint.Finish.CHROME -> 1f to 1f; CarPaint.Finish.SATIN -> .45f to .35f
         }
-        this.look = Car3dShot.Look(c, if (black) floatArrayOf(.004f, .004f, .005f) else c, metal, gloss, light, this.look.floor)
+        this.look = Car3dShot.Look(c, if (black) floatArrayOf(.004f, .004f, .005f) else c, metal, gloss, light, this.look.floor, p.pattern.ordinal, shown)
         // Light goes through the X-ray car: no shadow of it, nor its colour on the floor
         if (xray) { wake(); return }
         // The floor's texture takes a moment to work out: away from the main thread, the car first
         Thread {
             val floor = try { CarFloor.texture(light, p.hex) } catch (_: Throwable) { null }
-            main.post { if (lookKey == key) { this.look = this.look.let { Car3dShot.Look(it.paint, it.roof, it.metal, it.gloss, it.light, floor) }; wake() } }
+            main.post { if (lookKey == key) { this.look = this.look.let { Car3dShot.Look(it.paint, it.roof, it.metal, it.gloss, it.light, floor, it.pattern, it.shown) }; wake() } }
         }.apply { isDaemon = true; name = "car3d-floor" }.start()
         wake()
     }

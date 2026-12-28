@@ -200,6 +200,13 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
             else -> drawer to w - right
         }
         val rear = if (behind) HeroSide.KEEPER else HeroSide.DRIVE
+        // Its wheels, its spoiler and most of its paint are seen from there, beside the window
+        if (styled) {
+            stage.pose(HeroView.HOME, HeroSide.KEEPER)
+            val from = if (pane == null || pane == BetterPane.MEDIA) k.dp(Better.SIDE) else drawer
+            stage.place(from, w - k.dp(StyleWindow.ROOM) - from, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(Better.CAR_TOP))
+            return
+        }
         when (pane) {
             BetterPane.ENERGY -> stage.pose(HeroView.ENERGY, HeroSide.DRIVE)
             BetterPane.KEEPER -> stage.pose(HeroView.KEEPER, rear)
@@ -222,7 +229,9 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
         ShortcutsPanel.powerOff(a) { sent -> Toasts.show(a, a.getString(if (sent) R.string.better_car_off_sent else R.string.power_off_driving)) }
     }
 
-    override fun style() { StyleWindow.show(a, look) { stage.repaint() } }
+    /** Colours and style is open: the car beside it. */
+    private var styled = false
+    override fun style() { StyleWindow.show(a, look, open = { styled = it; aim(true) }) { stage.repaint() } }
 
     private fun glow(warm: Boolean?) = warm?.let { Car3dShot.Cabin(warm = it, power = 1f, face = true, screen = it) }
     override fun cabin(warm: Boolean?) { if (pane == BetterPane.KEEPER) stage.climate(glow(warm)) }

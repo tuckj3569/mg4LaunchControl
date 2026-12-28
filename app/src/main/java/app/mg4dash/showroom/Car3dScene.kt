@@ -71,9 +71,13 @@ internal class Car3dShot(
         val rhd: Boolean = false,
     )
 
-    /** [paint] and [roof] in linear light; [metal] and [gloss] 0 to 1; [light] the theme; [floor] the texture under the car. */
+    /**
+     * [paint] and [roof] in linear light (the same array: a roof in the body's paint); [metal] and [gloss] 0 to 1; [light] the theme;
+     * [floor] the texture under the car; [pattern] a [CarPaint.Pattern]'s place, 0 none; [shown] the parts chosen ([Car3dModel.Part.only]).
+     */
     class Look(val paint: FloatArray = floatArrayOf(.1f, .3f, .6f), val roof: FloatArray = floatArrayOf(.004f, .004f, .005f),
-        val metal: Float = 0f, val gloss: Float = 1f, val light: Boolean = false, val floor: Bitmap? = null)
+        val metal: Float = 0f, val gloss: Float = 1f, val light: Boolean = false, val floor: Bitmap? = null,
+        val pattern: Int = 0, val shown: Set<String> = setOf("xp18", "spoiler"))
 
     /** The charging cable: what runs in it, [flow] how far it has gone (turns), null when nothing does. */
     class Cable(val colour: Int, val flow: Float?)
@@ -99,6 +103,10 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                 n in WINDOWS -> Role.Window(WINDOWS.indexOf(n))
                 else -> Role.Static
             }
+        }
+        /** Each part's place on the car at rest: a pattern stays on a door that opens. */
+        val rests: Map<Car3dModel.Part, FloatArray> = java.util.IdentityHashMap<Car3dModel.Part, FloatArray>().apply {
+            for (p in model.parts) { val from = if (p.parent < 0) null else get(model.parts[p.parent]); put(p, FloatArray(3) { p.at[it] + (from?.get(it) ?: 0f) }) }
         }
         init {
             for ((i, target) in listOf(GLES20.GL_ARRAY_BUFFER, GLES20.GL_ELEMENT_ARRAY_BUFFER).withIndex()) {
@@ -147,6 +155,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     }
 
     private val body = Program(CAR_VERTEX, CAR_FRAGMENT)
+    // Made only for a paint of several colours
+    private val painted by lazy { Program(PATTERN + CAR_VERTEX, PATTERN + CAR_FRAGMENT) }
     private val lamp = Program(CAR_VERTEX, LAMP_FRAGMENT)
     private val halo = Program(FLAT_VERTEX, HALO_FRAGMENT)
     private val ground = Program(FLAT_VERTEX, FLOOR_FRAGMENT)
@@ -162,6 +172,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     private val cableCount: Int
     private val floor = IntArray(1)
     private var floorShown: Bitmap? = null
+    /** The choices of the picture being drawn. */
+    private var shown: Set<String> = emptySet()
 
     init {
         fun fill(target: Int, buffer: Int, data: ByteBuffer) {
@@ -178,6 +190,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
 
     /** [s] drawn on a surface of [w] × [h] pixels. */
     fun draw(s: Car3dShot, w: Int, h: Int) {
+        shown = s.look.shown
         GLES20.glViewport(0, 0, w, h)
         GLES20.glDepthMask(true)
         GLES20.glClearColor(0f, 0f, 0f, if (s.backdrop != null) 1f else 0f)
@@ -210,14 +223,29 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         }
         body.set("uLens", 0f); body.set("uCoat", s.coat); body.set("uAlpha", bodyAlpha)
-        parts(car, body, sight, places) { use, _ ->
-            when (use) {
-                Car3dModel.Use.PAINT -> tint(s.look.paint, s.look.metal, s.look.gloss)
-                Car3dModel.Use.ROOF -> tint(s.look.roof, 0f, .9f)
-                Car3dModel.Use.PARTS -> body.set("uTint", 0f, 0f, 0f, 0f)
+        val look = s.look; val several = look.pattern != 0
+        fun inPaint(use: Car3dModel.Use) = use == Car3dModel.Use.PAINT || use == Car3dModel.Use.ROOF && look.roof === look.paint
+        parts(car, body, sight, places) { use, part ->
+            when {
+                inPaint(use) -> if (several) return@parts false else tint(look.paint, look.metal, look.gloss)
+                use == Car3dModel.Use.ROOF -> tint(look.roof, 0f, .9f)
+                // The XPower's callipers are orange
+                use == Car3dModel.Use.PARTS && part.name.endsWith("_caliper") -> tint(CALIPER, 0f, .6f)
+                use == Car3dModel.Use.PARTS -> body.set("uTint", 0f, 0f, 0f, 0f)
                 else -> return@parts false
             }
             true
+        }
+        if (several) painted.let { with ->
+            with.use()
+            with.set("uUnit", model.unit); with.set("uEye", eye[0], eye[1], eye[2]); with.set("uLens", 0f); with.set("uCoat", s.coat); with.set("uAlpha", bodyAlpha)
+            with.set("uTint", look.paint[0], look.paint[1], look.paint[2], 1f); with.set("uFinish", look.metal, look.gloss); with.set("uPattern", look.pattern.toFloat())
+            parts(car, with, sight, places) { use, part ->
+                val mine = inPaint(use)
+                if (mine) { val at = car.rests.getValue(part); with.set("uRest", at[0], at[1], at[2]) }
+                mine
+            }
+            body.use()
         }
         // Solid in both pictures
         GLES20.glDepthMask(true); GLES20.glDisable(GLES20.GL_BLEND)
@@ -291,7 +319,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         }
         // The brakes are the car's own
         body.use()
-        body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2]); body.set("uLens", 0f); body.set("uCoat", 0f); body.set("uAlpha", 1f); body.set("uTint", 0f, 0f, 0f, 0f)
+        body.set("uUnit", model.unit); body.set("uEye", eye[0], eye[1], eye[2]); body.set("uLens", 0f); body.set("uCoat", 0f); body.set("uAlpha", 1f); tint(CALIPER, 0f, .6f)
         parts(car, body, sight, places) { use, part -> use == Car3dModel.Use.PARTS && part.name.endsWith("_caliper") }
         s.cable?.let { cable(it, sight) }
         lamp.use()
@@ -320,7 +348,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
                 part.name.endsWith("_caliper") || use.light -> return@parts false
                 part.name.startsWith("window_") || use == Car3dModel.Use.FRONT_LENS || use == Car3dModel.Use.REAR_LENS -> { shell.set("uHue", .50f, .78f, 1f); shell.set("uRim", .012f, .26f) }
                 use != Car3dModel.Use.PARTS -> { shell.set("uHue", .30f, .62f, 1f); shell.set("uRim", .022f, .62f) }
-                part.name in WHEELS -> { shell.set("uHue", .42f, .68f, 1f); shell.set("uRim", .008f, .20f) }
+                part.name in WHEELS || part.only != null && part.name.endsWith(part.only) && part.only != "spoiler" && part.only != "lip" -> { shell.set("uHue", .42f, .68f, 1f); shell.set("uRim", .008f, .20f) }
                 else -> { shell.set("uHue", .36f, .62f, 1f); shell.set("uRim", .004f, .13f) }
             }
             true
@@ -363,6 +391,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, mesh.buffers[0]); GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, mesh.buffers[1])
         for (i in 0 until 3) GLES20.glEnableVertexAttribArray(i)
         mesh.model.parts.forEachIndexed { i, p ->
+            if (p.only != null && p.only !in shown) return@forEachIndexed
             var placed = false
             for (d in p.draws) {
                 if (!wanted(d.use, p)) continue
@@ -400,7 +429,7 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
         GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, SQUARE)
         val d = s.camera.looks(); val across = floatArrayOf(sin(s.camera.yaw), 0f, cos(s.camera.yaw)); val up = Car3dCamera.cross(across, d)
         model.parts.forEachIndexed { i, p ->
-            if (p.glows.isEmpty()) return@forEachIndexed
+            if (p.glows.isEmpty() || p.only != null && p.only !in shown) return@forEachIndexed
             val use = p.draws.first { it.use.light }.use
             val c = lit(use, p.name, s) ?: return@forEachIndexed
             val (strength, size) = HALOS.getValue(use)
@@ -550,6 +579,8 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
     }
 
     internal companion object {
+        private const val PATTERN = "#define PATTERN\n"
+        private val CALIPER = floatArrayOf(.95f, .20f, .015f)
         private val ATTRIBUTES = listOf("aPos", "aNrm", "aCol")
         val WHEELS = listOf("front_left", "front_right", "rear_left", "rear_right")
         val DOORS = WHEELS.map { "door_$it" }
@@ -638,11 +669,17 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
             attribute vec4 aPos; attribute vec3 aNrm; attribute vec4 aCol;
             uniform mat4 uSight; uniform mat4 uPlace; uniform float uUnit; uniform vec3 uEye;
             varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
+            #ifdef PATTERN
+            uniform vec3 uRest; varying vec3 vAt;
+            #endif
             void main() {
                 vec4 p = vec4(aPos.xyz * uUnit, 1.0);
                 vN = (uPlace * vec4(aNrm, 0.0)).xyz;
                 vV = normalize(uEye - (uPlace * p).xyz);
                 vC = aCol; vAlong = aPos.w / 32767.0;
+                #ifdef PATTERN
+                vAt = p.xyz + uRest;
+                #endif
                 gl_Position = uSight * p;
             }"""
 
@@ -651,15 +688,60 @@ internal class Car3dScene(private val model: Car3dModel, inside: Car3dModel? = n
          * What shines in the varnish is a few sums: a dim room, a long lamp overhead and a bright strip along each side.
          */
         private const val CAR_FRAGMENT = """
+            #if defined(PATTERN) && defined(GL_FRAGMENT_PRECISION_HIGH)
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             varying vec3 vN; varying vec3 vV; varying vec4 vC; varying float vAlong;
             uniform vec4 uTint; uniform vec2 uFinish; uniform float uLens; uniform float uCoat; uniform float uAlpha;
+            #ifdef PATTERN
+            // The paints of several colours (CarPaint.Pattern), in linear light: at vAt on the car, x its left, y up, z its front
+            varying vec3 vAt; uniform float uPattern;
+            float dice(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+            vec3 hues(float t) { vec3 c = clamp(abs(fract(t + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); return c * c * 1.35 + 0.004; }
+            vec3 paint(float nv) {
+                vec3 p = vAt;
+                if (uPattern < 1.5) return hues(0.44 - p.z * 0.20 + p.y * 0.10);
+                if (uPattern < 2.5) return hues(0.96 - 0.46 * nv - 0.05 * p.y + 0.03 * p.z) * 0.9 + vec3(0.02, 0.03, 0.10);
+                if (uPattern < 3.5) {
+                    float a = sin(p.z * 2.1 + 1.6 * sin(p.y * 3.1 + p.x * 1.7)); float b = sin(p.y * 4.3 - p.z * 1.3 + 1.9 * sin(p.z * 1.9 + p.x * 2.2));
+                    vec3 c = mix(vec3(0.010, 0.012, 0.075), vec3(0.16, 0.022, 0.46), smoothstep(-0.5, 0.9, a));
+                    c = mix(c, vec3(0.72, 0.06, 0.42), smoothstep(0.25, 1.0, b) * 0.75);
+                    c = mix(c, vec3(0.03, 0.20, 0.62), smoothstep(0.35, 1.0, a * -b) * 0.7);
+                    vec3 q = p * 26.0; float h = dice(floor(q));
+                    float star = step(0.80, h) * (1.0 - smoothstep(0.10, 0.34, length(fract(q) - 0.5 + 0.35 * (h - 0.9))));
+                    return c + vec3(1.6, 1.7, 2.0) * star;
+                }
+                if (uPattern < 4.5) {
+                    float t = clamp((p.y - 0.28) / 1.10, 0.0, 1.0);
+                    vec3 c = mix(vec3(1.70, 0.62, 0.03), vec3(1.45, 0.10, 0.06), smoothstep(0.0, 0.45, t));
+                    return mix(c, vec3(0.26, 0.02, 0.62), smoothstep(0.42, 0.95, t));
+                }
+                if (uPattern < 5.5) {
+                    float t = 0.5 + 0.5 * sin((p.z + p.y * 0.9) * 3.1);
+                    vec3 c = mix(vec3(1.35, 0.30, 0.78), vec3(1.05, 0.92, 1.05), smoothstep(0.05, 0.50, t));
+                    return mix(c, vec3(0.22, 0.66, 1.35), smoothstep(0.50, 0.95, t));
+                }
+                if (uPattern < 6.5) {
+                    vec3 q = p * vec3(17.0, 24.0, 13.0); q += 0.9 * sin(q.yzx * 0.9 + 1.3) + 0.35 * sin(q.zxy * 2.3);
+                    float h = dice(floor(q)); float g = dice(floor(q.zxy * 0.8 + 7.0));
+                    return vec3(0.010, 0.011, 0.013) + vec3(0.105, 0.112, 0.122) * h * h * (0.35 + 0.65 * g);
+                }
+                float t = clamp(0.47 - p.z * 0.36 + (p.y - 0.7) * 0.32, 0.0, 1.0);
+                vec3 c = mix(vec3(0.0, 0.95, 0.85), vec3(0.34, 0.20, 1.35), smoothstep(0.05, 0.52, t));
+                return mix(c, vec3(1.70, 0.05, 0.46), smoothstep(0.45, 0.95, t));
+            }
+            #endif
             void main() {
                 vec3 n = normalize(vN); vec3 v = normalize(vV);
                 float nv = dot(n, v);
                 if (nv < 0.0) { n = -n; nv = -nv; }
                 // Plastics and tyres are never quite black
                 vec3 base = mix(vC.rgb * vC.rgb + 0.022 * (1.0 - vC.a), uTint.rgb, uTint.a);
+                #ifdef PATTERN
+                base = paint(nv);
+                #endif
                 float gloss = mix(vC.a, uFinish.y, uTint.a);
                 float metal = uFinish.x * uTint.a;
                 vec3 r = reflect(-v, n);

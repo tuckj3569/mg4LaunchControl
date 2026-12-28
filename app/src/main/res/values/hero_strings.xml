@@ -209,4 +209,16 @@
     <string name="better_perf_ram" translatable="false">RAM</string>
     <string name="better_perf_still" translatable="false">idle</string>
     <string name="better_perf_none" translatable="false">n/a</string>
+    <string name="better_wheels" translatable="false">Wheels</string>
+    <string name="better_wh_steel" translatable="false">16″ steel</string>
+    <string name="better_wh_steel_about" translatable="false">black cover</string>
+    <string name="better_wh_aero" translatable="false">17″ alloy</string>
+    <string name="better_wh_aero_about" translatable="false">two-tone cover</string>
+    <string name="better_wh_lux" translatable="false">18″ alloy</string>
+    <string name="better_wh_lux_about" translatable="false">five silver spokes</string>
+    <string name="better_wh_xp" translatable="false">18″ XPower</string>
+    <string name="better_wh_xp_about" translatable="false">orange callipers</string>
+    <string name="better_spoiler" translatable="false">Spoiler</string>
+    <string name="better_spoiler_on" translatable="false">Double spoiler</string>
+    <string name="better_spoiler_off" translatable="false">No spoiler</string>
 </resources>
