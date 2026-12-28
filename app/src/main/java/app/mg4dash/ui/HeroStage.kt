@@ -17,8 +17,8 @@ import app.mg4dash.showroom.CarLook
 import app.mg4dash.showroom.CarMotion
 import app.mg4dash.showroom.PlugState
 
-/** The car on the launcher: at home, behind the tyres' figures, see-through beside the charge, and parked with its climate kept. */
-internal enum class HeroView { PAGE, HOME, TYRES, ENERGY, KEEPER }
+/** The car on the launcher: at home and its three other views there, and one for each drawer. PAGE: the other 3D pages. */
+internal enum class HeroView { PAGE, HOME, CRUISE, WHEEL, LAUNCH, CAR, TYRES, APPS, ENERGY, KEEPER, MEDIA }
 
 /**
  * The whole screen behind everything else: the 3D car on a surface of its own behind the window, and the empty studio until it shows, or
@@ -72,7 +72,10 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
         private set
 
     /** The view and the side to show, for the next [place]. */
-    internal fun pose(to: HeroView, from: HeroSide) { view = to; side = from }
+    internal fun pose(to: HeroView, from: HeroSide) { view = to; side = from; car3d.launch = to == HeroView.LAUNCH }
+
+    /** A touch on the car as it stands; false: it shows its other side. */
+    internal var onTap: (() -> Boolean)? = null
 
     private var swept = false
 
@@ -89,8 +92,8 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
             private val gestures = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
-                    // Turned by hand: back; else its other side
-                    if (!car3d.straighten()) face(if (side == HeroSide.DRIVE) HeroSide.KEEPER else HeroSide.DRIVE)
+                    // Turned by hand: back; else its next view, or its other side
+                    if (!car3d.straighten() && onTap?.invoke() != true) face(if (side == HeroSide.DRIVE) HeroSide.KEEPER else HeroSide.DRIVE)
                     return true
                 }
                 override fun onScroll(from: MotionEvent?, to: MotionEvent, dx: Float, dy: Float): Boolean {
@@ -134,17 +137,23 @@ class HeroStage(private val a: AppCompatActivity, kit: Kit, private val look: Ca
         val cy = topRoom + room * .54f
         val camera = when {
             view == HeroView.HOME -> if (side == HeroSide.DRIVE) Car3dCamera::heroHome else Car3dCamera::heroRear
+            view == HeroView.CRUISE -> Car3dCamera::heroCruise
+            view == HeroView.WHEEL -> Car3dCamera::heroWheel
+            view == HeroView.LAUNCH -> Car3dCamera::heroLaunch
+            view == HeroView.CAR -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
+            view == HeroView.APPS -> if (side == HeroSide.DRIVE) Car3dCamera::heroApps else Car3dCamera::heroRear
+            view == HeroView.MEDIA -> if (side == HeroSide.DRIVE) Car3dCamera::heroMedia else Car3dCamera::heroRear
             view == HeroView.TYRES -> if (side == HeroSide.DRIVE) Car3dCamera::heroClimateFront else Car3dCamera::heroClimateRear
             view == HeroView.ENERGY -> if (side == HeroSide.DRIVE) Car3dCamera::heroEnergy else Car3dCamera::xrayFront
-            view == HeroView.KEEPER -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
+            view == HeroView.KEEPER -> if (side == HeroSide.DRIVE) Car3dCamera::heroCabin else Car3dCamera::heroRear
             xray -> if (side == HeroSide.DRIVE) Car3dCamera::xrayFront else Car3dCamera::xrayRear
             climate -> if (side == HeroSide.DRIVE) Car3dCamera::heroClimateFront else Car3dCamera::heroClimateRear
             driftMode -> if (side == HeroSide.KEEPER) Car3dCamera::heroDriftFront else Car3dCamera::heroDriftRear
             else -> if (side == HeroSide.DRIVE) Car3dCamera::heroFront else Car3dCamera::heroRear
         }
         val c = camera(cx, cy, zoneWidth * .94f, room)
-        // The launcher's: as large as its room lets it be, a little left round it
-        val r = if (view == HeroView.PAGE) null else { val pad = 12 * resources.displayMetrics.density
+        // The launcher's: as large as its room lets it be, a little left round it; a wheel alone is larger than that
+        val r = if (view == HeroView.PAGE || view == HeroView.WHEEL) null else { val pad = 12 * resources.displayMetrics.density
             android.graphics.RectF(zoneLeft + pad, topRoom.toFloat(), zoneLeft + zoneWidth - pad, h - bottomRoom - pad) }
         car3d.room = r
         return if (r == null) c else c.fit(r.left, r.top, r.right, r.bottom)

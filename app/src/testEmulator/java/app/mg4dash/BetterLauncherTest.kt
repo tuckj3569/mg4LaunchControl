@@ -22,6 +22,7 @@ import app.mg4dash.ui.CarRoutines
 import app.mg4dash.ui.BetterPane
 import app.mg4dash.ui.EnergyDrawer
 import app.mg4dash.ui.HeroClimatePanel
+import app.mg4dash.ui.HeroView
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -341,9 +342,25 @@ class BetterLauncherTest {
         }
     }
 
+    @Test fun `a touch on the car goes through its views at home, and each drawer has its own`() = home { a, h ->
+        fun touch() {
+            val at = android.os.SystemClock.uptimeMillis()
+            for (what in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP))
+                android.view.MotionEvent.obtain(at, at + 20, what, 300f, 300f, 0).let { h.stage.touch.dispatchTouchEvent(it); it.recycle() }
+            pass(700)
+        }
+        assertEquals(HeroView.HOME, h.stage.view)
+        val seen = List(3) { touch(); h.stage.view }
+        assertEquals(listOf(HeroView.CRUISE, HeroView.WHEEL, HeroView.LAUNCH), seen)
+        val drawers = listOf(BetterPane.CAR, BetterPane.APPS, BetterPane.ENERGY, BetterPane.KEEPER, BetterPane.MEDIA).map { h.open(it); settle(a); h.stage.view }
+        assertEquals("one each", 5, (drawers.toSet() - seen.toSet() - HeroView.HOME).size)
+        val there = h.stage.view; touch(); assertEquals("its other side there", there, h.stage.view)
+        h.home(); settle(a); assertEquals("as it was left", HeroView.LAUNCH, h.stage.view)
+        touch(); assertEquals("the first again", HeroView.HOME, h.stage.view)
+    }
+
     @Test fun `the options open over the climate`() = home { _, h ->
         h.climate(true); h.climate.showOptions(); pass(200)
         assertTrue(ShadowDialog.getLatestDialog().isShowing); ShadowDialog.getLatestDialog().dismiss()
     }
-
 }

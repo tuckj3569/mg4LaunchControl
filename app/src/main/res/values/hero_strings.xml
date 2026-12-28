@@ -221,4 +221,8 @@
     <string name="better_spoiler" translatable="false">Spoiler</string>
     <string name="better_spoiler_on" translatable="false">Double spoiler</string>
     <string name="better_spoiler_off" translatable="false">No spoiler</string>
+    <string name="better_view_front">Front view</string>
+    <string name="better_view_cruise">Cruise view</string>
+    <string name="better_view_wheel">Wheel view</string>
+    <string name="better_view_launch">Launch view</string>
 </resources>

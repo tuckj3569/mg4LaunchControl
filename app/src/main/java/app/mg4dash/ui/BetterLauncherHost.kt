@@ -207,13 +207,41 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
             stage.place(from, w - k.dp(StyleWindow.ROOM) - from, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(Better.CAR_TOP))
             return
         }
+        // Each drawer from a side of its own, plugged in or not
         when (pane) {
             BetterPane.ENERGY -> stage.pose(HeroView.ENERGY, HeroSide.DRIVE)
-            BetterPane.KEEPER -> stage.pose(HeroView.KEEPER, rear)
-            BetterPane.CAR -> if (drive.tab == 1) stage.pose(HeroView.TYRES, HeroSide.DRIVE) else stage.pose(HeroView.KEEPER, rear)
-            else -> stage.pose(HeroView.HOME, rear)
+            BetterPane.KEEPER -> stage.pose(HeroView.KEEPER, HeroSide.DRIVE)
+            BetterPane.APPS -> stage.pose(HeroView.APPS, HeroSide.DRIVE)
+            BetterPane.MEDIA -> stage.pose(HeroView.MEDIA, HeroSide.DRIVE)
+            BetterPane.CAR -> if (drive.tab == 1) stage.pose(HeroView.TYRES, HeroSide.DRIVE) else stage.pose(HeroView.CAR, HeroSide.DRIVE)
+            null -> stage.pose(if (behind && !viewAsked) HeroView.HOME else homeView, rear)
         }
         stage.place(left, end - left, k.dp(Better.BAR_H + 2 * Better.BAR_GAP), animate, k.dp(Better.CAR_TOP))
+    }
+
+    /** The car's view at home, kept; a touch on it goes to the next. Plugged in or in reverse it is seen from behind until touched. */
+    private var homeView = HOME_VIEWS.keys.firstOrNull { it.name == prefs.raw.getString(VIEW, null) } ?: HeroView.HOME
+    private var viewAsked = false
+    private val viewName = Better.text(a, "", 20f, medium = true).apply {
+        background = Better.shape(a, Better.PILL, 18); setPadding(k.dp(18), k.dp(8), k.dp(18), k.dp(8)); visibility = View.GONE
+    }
+    private val nameGone = Runnable { Better.fade(viewName, false, true) }
+
+    private fun nextView(): Boolean {
+        if (pane != null || climateOpen || styled) return false
+        val all = HOME_VIEWS.keys.toList()
+        homeView = all[(all.indexOf(stage.view) + 1) % all.size]; viewAsked = true
+        prefs.raw.edit().putString(VIEW, homeView.name).apply()
+        aim(true)
+        viewName.text = a.getString(HOME_VIEWS.getValue(homeView)); Better.fade(viewName, true, true)
+        view.removeCallbacks(nameGone); view.postDelayed(nameGone, NAME_MS)
+        return true
+    }
+
+    init {
+        stage.onTap = ::nextView
+        view.addView(viewName, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = k.dp(Better.BAR_H + 2 * Better.BAR_GAP) })
+        aim(false)
     }
 
     // ── BetterHost ──
@@ -299,7 +327,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
     private fun turn() {
         val now = VehicleState.isPlugged(car.chargeStatus) || gear == CarReadings.GEAR_R
         if (now == behind) return
-        behind = now
+        behind = now; viewAsked = false
         aim(true)
     }
 
@@ -388,6 +416,10 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
 
     private companion object {
         const val POLL_MS = 750L
+        const val VIEW = "better_car_view"
+        const val NAME_MS = 1_600L
+        val HOME_VIEWS = linkedMapOf(HeroView.HOME to R.string.better_view_front, HeroView.CRUISE to R.string.better_view_cruise,
+            HeroView.WHEEL to R.string.better_view_wheel, HeroView.LAUNCH to R.string.better_view_launch)
         /** Off the screen for longer than this, the widget is back on the music. */
         const val LONG_AWAY_MS = 600_000L
     }

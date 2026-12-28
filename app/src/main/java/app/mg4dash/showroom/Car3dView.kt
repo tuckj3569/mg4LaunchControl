@@ -204,6 +204,10 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     /** Subtle chase-cam yaw/zoom response to steering and throttle while on the Gauges 3-panel view. */
     var driftChase = false
         set(v) { if (field != v) { field = v; wake() } }
+    /** The launch view: the body's squat and dive drawn larger than they are, to be seen from there. */
+    var launch = false
+        set(v) { if (field != v) { field = v; wake() } }
+    private var lean = 1f
     /** The camera moved: what is laid over the car by it moves with it. */
     var onCamera: ((Car3dCamera) -> Unit)? = null
     val currentCamera: Car3dCamera? get() = camera?.let(::appliedCamera)
@@ -395,6 +399,11 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
             angle = (angle + (before + spin) / 2 * dt) % 360f
             busy = true
         }
+        val leanTo = if (launch) LAUNCH_LEAN else 1f
+        if (lean != leanTo) {
+            lean += (leanTo - lean) * (1 - exp(-dt * 6f))
+            if (abs(lean - leanTo) < .01f) lean = leanTo else busy = true
+        }
         // The body on its springs
         if (tilt != tiltTo || tiltSpeed != 0f) {
             var left = dt
@@ -465,7 +474,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         }
         val activeCam = (camera ?: Car3dCamera.of(true, 0f, 0f, width.toFloat())).let(::appliedCamera)
         return Car3dShot(width.toFloat(), height.toFloat(), activeCam,
-            Math.toRadians(angle.toDouble()).toFloat(), tilt, windows.clone(), lightsOn, braking, left, right, look,
+            Math.toRadians(angle.toDouble()).toFloat(), tilt * lean, windows.clone(), lightsOn, braking, left, right, look,
             connected?.let { p -> Car3dShot.Cable(if (p.mode == PlugMode.V2L) V2L else CHARGE, flow.takeIf { p.flowing }) },
             backdrop, fx, liveCabin, if (look.light) 0f else coat,
             if (!showXray) null else Car3dShot.Xray(charge, limit, heat, if (connected?.flowing != true) 0 else if (connected.mode == PlugMode.V2L) -1 else 1, fast,
@@ -569,6 +578,8 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         private const val SPRING = (2 * PI * 1.4).toFloat()
         private const val DAMPING = .55f
         private const val TILT_OVER_MS = 1_000L
+        /** How many times the body's real angle the launch view shows. */
+        internal const val LAUNCH_LEAN = 2.2f
         private val MOST_TILT = Math.toRadians(1.6).toFloat()
 
         /** The body's angle at this acceleration (m/s²): the tail squats pulling away, the nose dives braking. */

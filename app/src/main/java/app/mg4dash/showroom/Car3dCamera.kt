@@ -149,6 +149,25 @@ internal data class Car3dCamera(
         /** The launcher's Energy drawer: the see-through car from its left side, a little above. */
         fun heroEnergy(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_ENERGY_YAW, -13f, cx, cy, room, h)
 
+        /** Cruising: from behind and a little above, the road ahead of it, its turning wheels hardly seen. */
+        fun heroCruise(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_CRUISE_YAW, -13f, cx, cy, room, h)
+
+        /** Launching: from its left, just over the road, where the body is seen to squat and dive. */
+        fun heroLaunch(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_LAUNCH_YAW, -3f, cx, cy, room, h)
+
+        /** Close to its front left wheel: that wheel is the middle, not the car, whose tail stays off the music and the clock. */
+        fun heroWheel(cx: Float, cy: Float, room: Float, h: Float) =
+            Car3dCamera(Math.toRadians(HERO_WHEEL_YAW.toDouble()).toFloat(), Math.toRadians(-7.0).toFloat(), WHEEL_DISTANCE, h * .45f / WHEEL_SIZE, cx - room * .17f, cy + h * .09f, .86f, .36f, 1.27f)
+
+        /** Beside the apps: its other side, from the front right. */
+        fun heroApps(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_APPS_YAW, -9f, cx, cy, room, h)
+
+        /** Beside the music: from behind on its right, the nose away from the list. */
+        fun heroMedia(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_MEDIA_YAW, -10f, cx, cy, room, h)
+
+        /** Beside the climate kept while parked: from well above, down into the cabin. */
+        fun heroCabin(cx: Float, cy: Float, room: Float, h: Float) = across(HERO_CABIN_YAW, -33f, cx, cy, room, h)
+
         /** As large as [room] and [h] let it be, by what is really seen of its length and breadth. */
         private fun across(yawDeg: Float, pitchDeg: Float, cx: Float, cy: Float, room: Float, h: Float): Car3dCamera {
             val yaw = Math.toRadians(yawDeg.toDouble()).toFloat(); val p = Math.toRadians(pitchDeg.toDouble()).toFloat()
@@ -176,7 +195,16 @@ internal data class Car3dCamera(
         const val HERO_CLIMATE_REAR_YAW = 222f
         const val HERO_DRIFT_REAR_YAW = 228f
         const val HERO_DRIFT_FRONT_YAW = 130f
+        const val HERO_CRUISE_YAW = 262f
+        const val HERO_LAUNCH_YAW = 194f
+        const val HERO_WHEEL_YAW = 139f
+        const val HERO_APPS_YAW = 48f
+        const val HERO_MEDIA_YAW = 318f
+        const val HERO_CABIN_YAW = 126f
         private const val HERO_DISTANCE = 8.4f
+        private const val WHEEL_DISTANCE = 5f
+        /** A tyre's height, metres. */
+        private const val WHEEL_SIZE = .68f
 
         /** The car, and the room left round it, metres. */
         private const val LENGTH = 4.3f
