@@ -14,7 +14,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.mg4dash.R
 import app.mg4dash.car.CarBridge
-import app.mg4dash.showroom.MiniSwitch
 import app.mg4dash.weather.WeatherRepo
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch

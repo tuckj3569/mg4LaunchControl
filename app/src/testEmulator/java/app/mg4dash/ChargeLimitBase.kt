@@ -2,14 +2,11 @@ package app.mg4dash
 
 import android.app.Activity
 import android.content.Context
-import android.content.SharedPreferences
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.widget.TextView
 import app.mg4dash.SimpleHomeBench.all
-import app.mg4dash.SimpleHomeBench.at
-import app.mg4dash.SimpleHomeBench.shown
 import app.mg4dash.car.CarProps
 import app.mg4dash.energy.ChargeLimit
 import app.mg4dash.energy.SharedBattery
@@ -17,11 +14,8 @@ import app.mg4dash.pages.EnergyActivity
 import app.mg4dash.system.Firmware
 import app.mg4dash.system.Firmware.Gen
 import app.mg4dash.system.Prefs
-import app.mg4dash.ui.LimitBar
 import app.mg4dash.ui.ShortcutTiles
-import app.mg4dash.ui.ShortcutTiles.Tile
 import app.mg4dash.ui.ShortcutsPanel
-import app.mg4dash.ui.SimplePages.Page
 import app.mg4dash.ui.Themes
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,36 +63,23 @@ abstract class ChargeLimitBase {
         assertTrue(what, cond())
     }
 
-    /** The Simple home, [tiles] being its shortcuts. */
-    protected fun home(vararg tiles: Tile, edit: SharedPreferences.Editor.() -> Unit = {}): MainActivity =
-        bench.open { tiles.forEachIndexed { n, t -> putString("sc_${100 + n}", "menu|${t.id}") }; edit() }.also { opened += bench.last }
-    /** The Simple home on its Energy page; a cable in: the charge in its middle. */
-    protected fun energyHome(plugged: Boolean, edit: SharedPreferences.Editor.() -> Unit = {}): MainActivity {
-        bench.reset()
-        if (plugged) bench.car.value = bench.car.value.copy(chargeStatus = 7)
-        return home { putInt("simple_start", Page.ENERGY.ordinal); edit() }
-    }
-    /** The batteries the home shows, from the left. */
-    protected fun bars(a: MainActivity): List<LimitBar> = shown(a.window.decorView).filterIsInstance<LimitBar>().sortedBy { at(it).left }
-
-    protected fun energy(simple: Boolean = false, side: Boolean = true, style: Int = 2): EnergyActivity {
-        prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putBoolean("vertical_dock", side).putBoolean("car_3d_pages", false).putInt("theme_mode", 1).putInt("theme_style", style).commit()
-        prefs.homeStyle = if (simple) Prefs.STYLE_SIMPLE else Prefs.STYLE_STANDARD
+    protected fun energy(side: Boolean = true, style: Int = 2): EnergyActivity {
+        prefs.raw.edit().clear().putBoolean("tutorial_shortcuts_seen", true).putBoolean("vertical_dock", side).putInt("theme_mode", 1).putInt("theme_style", style).commit()
         val a = Robolectric.buildActivity(EnergyActivity::class.java).setup().visible().also { opened += it }.get()
         settle(a)
-        assertEquals(simple, a.simple)
         return a
     }
     protected fun settle(a: Activity) = repeat(3) { bench.idle(1); ClimatePageBench.layout(a.window.decorView) }
     protected fun field(a: Any, name: String): Any? = a.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(a)
 
-    /** The complete page's limit: its title, what it says beside it, the button that opens its values. */
-    protected class Limit(val title: TextView, val note: TextView, val button: TextView) {
-        val value get() = button.text.toString().substringBefore("  ▾")
+    /** The page's limit: its title, its figure, and the line of both that opens its values. */
+    protected class Limit(val title: TextView, val figure: TextView) {
+        val value get() = figure.text.toString()
+        val button get() = figure.parent as View
     }
     protected fun limitOf(a: EnergyActivity): Limit? {
         val title = field(a, "limitTitle") as TextView? ?: return null
-        return Limit(title, field(a, "limitNote") as TextView, field(a, "limitValue") as TextView)
+        return Limit(title, field(a, "limitValue") as TextView)
     }
     /** [button] opens the window of the values: all of them, nothing sent yet; [percent] chosen there. */
     protected fun choose(button: View, percent: Int) {

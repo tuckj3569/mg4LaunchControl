@@ -11,7 +11,6 @@ import app.mg4dash.showroom.Car3dView
 import app.mg4dash.showroom.CarFloor
 import app.mg4dash.showroom.CarLook
 import app.mg4dash.showroom.CarMotion
-import app.mg4dash.showroom.PaintShop
 import app.mg4dash.system.Prefs
 import app.mg4dash.system.Profiles
 import app.mg4dash.ui.BetterPane
@@ -32,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
-/** The car in 3D: at the picture's own place, still when the car is, and one and the same for the whole home. */
+/** The car in 3D: on its floor, still when the car is, and one and the same for the whole home. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [28], qualifiers = "en-w1920dp-h720dp-land-mdpi")
@@ -79,16 +78,16 @@ class Car3dTest {
 
     // ── Where it is seen from ──
 
-    @Test fun `it stands exactly where the picture does, in both views`() {
-        for ((q, view, w) in listOf(Triple(true, PaintShop.View.Q34, 1600f), Triple(false, PaintShop.View.SIDE, 1840f))) {
+    @Test fun `it stands on its floor, in both views`() {
+        for ((q, w) in listOf(true to 1600f, false to 1840f)) {
             val left = 40f; val top = -25f; val width = 900f; val k = width / w
             val camera = Car3dCamera.of(q, left, top, width)
             for ((x, y) in CarFloor.WHEELS) {
-                val (u, v) = CarFloor.project(view, x, y)!!
+                val (u, v) = CarFloor.project(q, x, y)
                 // The floor's y goes backwards, the model's z forwards
                 val (px, py) = camera.shows(x, 0f, -y)
-                assertEquals("$view across at $x, $y", left + u * k, px, 1.2f)
-                assertEquals("$view down at $x, $y", top + v * k, py, 1.2f)
+                assertEquals("${if (q) "three-quarter" else "side"}, across at $x, $y", left + u * k, px, 1.2f)
+                assertEquals("${if (q) "three-quarter" else "side"}, down at $x, $y", top + v * k, py, 1.2f)
             }
         }
     }
@@ -239,8 +238,7 @@ class Car3dTest {
         } finally { runCatching { c.pause().stop().destroy() } }
     }
 
-    @Test fun `the 3D pages are the same for every profile`() {
-        assertTrue(Prefs(ctx).car3d)
+    @Test fun `the choice kept in older backups is still sorted`() {
         assertTrue(Profiles.classified("car_3d_pages")); assertFalse(Profiles.isPersonal("car_3d_pages"))
     }
 }

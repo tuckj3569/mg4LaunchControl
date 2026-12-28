@@ -9,7 +9,7 @@ import app.mg4dash.BuildConfig
 import app.mg4dash.car.CarBridge
 import app.mg4dash.car.CarProps
 import app.mg4dash.car.ReadyState
-import app.mg4dash.cards.CarCard
+import app.mg4dash.car.CarReadings
 import app.mg4dash.pages.VehicleActivity
 import app.mg4dash.system.Firmware
 import app.mg4dash.system.HvacPopupOverlay
@@ -248,7 +248,7 @@ object ClimatePopup {
 
     /** Never over the reversing camera, not even for a moment; an answer too slow is left to [watch]. */
     private fun reversing(): Boolean = try {
-        val read = FutureTask(Callable { gear() == CarCard.GEAR_R })
+        val read = FutureTask(Callable { gear() == CarReadings.GEAR_R })
         io.execute(read); read.get(GEAR_MS, TimeUnit.MILLISECONDS)
     } catch (_: Exception) { false }
 
@@ -274,7 +274,7 @@ object ClimatePopup {
                 // For the log: what the car made of the press of a star without a function, on a firmware never tried
                 if (fn != function) { function = fn; Log.i(TAG, "wheel function $fn") }
                 when {
-                    gear() == CarCard.GEAR_R -> close("reverse")
+                    gear() == CarReadings.GEAR_R -> close("reverse")
                     fn == WheelCentre.CLIMATE -> carsToo()
                     else -> {
                         if (now() - openedAt >= SAME_PRESS_MS) doubled = 0

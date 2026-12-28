@@ -11,15 +11,12 @@ import app.mg4dash.showroom.Car3dCamera
 import app.mg4dash.showroom.Car3dModel
 import app.mg4dash.showroom.Car3dShot
 import app.mg4dash.showroom.Car3dView
-import app.mg4dash.showroom.EnergyCar
 import app.mg4dash.system.Prefs
 import app.mg4dash.ui.HeroBoard
 import app.mg4dash.ui.Themes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,7 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 
-/** The Energy page with the 3D car: there only when chosen, the X-ray car showing the battery and the charge, every control in one card. */
+/** The Energy page with the 3D car: the X-ray car showing the battery and the charge, every control in one card. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [28], qualifiers = "en-w1920dp-h720dp-land-mdpi")
@@ -59,7 +56,6 @@ class HeroEnergyTest {
         dischargeCtrl = if (status == 13) 1 else 2, batteryPercent = soc, socPrecise = null, speedKmh = speed) }
 
     private fun page(test: (EnergyActivity, HeroBoard) -> Unit) {
-        prefs.car3d = true
         val c = Robolectric.buildActivity(EnergyActivity::class.java).setup()
         try { repeat(3) { lay(c.get().window.decorView); pass(300) }; test(c.get(), c.get().hero!!) } finally { c.pause().stop().destroy() }
     }
@@ -86,16 +82,7 @@ class HeroEnergyTest {
         }
     }
 
-    @Test fun `without the 3D car the page is the usual one, in either layout`() {
-        prefs.car3d = false
-        for (layout in 1..2) {
-            prefs.energyLayout = layout
-            val c = Robolectric.buildActivity(EnergyActivity::class.java).setup()
-            try { assertNull(c.get().hero); assertTrue(all(c.get().window.decorView, Car3dView::class.java).isEmpty()) } finally { c.pause().stop().destroy() }
-        }
-    }
-
-    @Test fun `with it, one card and the car beside it, dark whatever the theme, and nothing lost`() {
+    @Test fun `one card and the car beside it, dark whatever the theme, and nothing lost`() {
         prefs.raw.edit().putInt("theme_mode", 2).commit()
         car(7)
         page { a, hero ->
@@ -147,20 +134,10 @@ class HeroEnergyTest {
         }
     }
 
-    @Test fun `an adapter for V2L opens its page, and the flat car stands by`() {
+    @Test fun `an adapter for V2L opens its page`() {
         car(14)
-        page { a, hero ->
+        page { _, hero ->
             assertEquals(R.string.chg_v2l, hero.pages[hero.index].title)
-            assertEquals("if the 3D one cannot be drawn", 1, all(a.window.decorView, EnergyCar::class.java).size)
         }
-    }
-
-    @Test fun `switched in the settings, the page is the other one on the way back`() {
-        prefs.car3d = false
-        val c = Robolectric.buildActivity(EnergyActivity::class.java).setup()
-        try {
-            pass(50); assertNull(c.get().hero)
-            c.pause().stop(); prefs.car3d = true; c.start().resume(); pass(500); assertNotNull(c.get().hero)
-        } finally { c.pause().stop().destroy() }
     }
 }

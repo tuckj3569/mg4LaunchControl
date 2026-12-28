@@ -92,7 +92,8 @@ class UnansweredKeepsValueTest {
         // Their every reader runs on a worker: there a read waits for its answer, never a null for a timeout
         fun src(path: String) = listOf(java.io.File("src/main/java/app/mg4dash/$path"), java.io.File("app/src/main/java/app/mg4dash/$path"))
             .first { it.exists() }.readText()
-        assertTrue(src("cards/CarCard.kt").contains("withContext(Dispatchers.IO) { if (BuildConfig.MOCK) VehicleActivity.MOCK_GEAR else try { app.mg4dash.car.ReadyState.gearRaw()"))
+        for (path in listOf("ui/BetterLauncherHost.kt", "pages/EnergyActivity.kt"))
+            assertTrue(path, src(path).let { it.lastIndexOf("withContext(Dispatchers.IO) {", it.indexOf("ReadyState.gearRaw()")) in it.indexOf("ReadyState.gearRaw()") - 900..it.length })
         assertTrue(src("system/ProfileAtReady.kt").contains("HandlerThread(\"profile-ready\")"))
         assertTrue(src("chrono/ChronoEngine.kt").contains("CoroutineScope(SupervisorJob() + Dispatchers.Default)"))
         // A gear unknown never cancels a run

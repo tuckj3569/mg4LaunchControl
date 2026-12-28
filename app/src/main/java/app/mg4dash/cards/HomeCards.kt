@@ -32,8 +32,6 @@ object HomeCards {
         Card.LYRICS to ::LyricsCard,
         Card.MEMO to ::MemoCard,
         Card.AA to ::ProjectionTileCard,
-        Card.CAR to ::CarCard,
-        Card.ENERGY_FLOW to ::EnergyFlowCard,
     )
 
     fun create(card: Card, context: Context): HomeCard? = factories[card]?.invoke(context)

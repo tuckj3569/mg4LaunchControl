@@ -1630,41 +1630,14 @@ mm_quality_high|High|Haute|Hoch|Alta|Alta|Hoog|Yüksek|Vysoká|Υψηλή
 mm_today|Today|Aujourd'hui|Heute|Hoy|Oggi|Vandaag|Bugün|Dnes|Σήμερα
 mm_mb|MB|Mo|MB|MB|MB|MB|MB|MB|MB
 en_battery_header|Battery %1$s|Batterie %1$s|Batterie %1$s|Batería %1$s|Batteria %1$s|Batterij %1$s|Batarya %1$s|Baterie %1$s|Μπαταρία %1$s
-sr_touch_hint|Touch the car: other view|Toucher la voiture : autre vue|Auto antippen: andere Ansicht|Toca el coche: otra vista|Tocca l'auto: altra vista|Tik op de auto: andere weergave|Araca dokun: diğer görünüm|Klepnutí na auto: jiný pohled|Αγγίξτε το αυτοκίνητο: άλλη προβολή
-sr_long_hint|Long press: colours and style|Appui long : couleurs et style|Lange drücken: Farben und Stil|Pulsación larga: colores y estilo|Pressione lunga: colori e stile|Lang drukken: kleuren en stijl|Uzun bas: renkler ve stil|Dlouhé podržení: barvy a styl|Παρατεταμένο πάτημα: χρώματα και στυλ
-sr_tap_change|Touch to change|Toucher pour changer|Antippen zum Ändern|Toca para cambiar|Tocca per cambiare|Tik om te wijzigen|Değiştirmek için dokun|Klepnutím změníte|Αγγίξτε για αλλαγή
 sr_custom_only|In Custom mode|En mode Perso|Nur Individuell|Modo Personal|Modo Personal.|In modus Eigen|Özel modda|Režim Vlastní|Προσωποποιημ.
-sr_gear|Gear|Rapport|Gang|Marcha|Marcia|Versnelling|Vites|Převodovka|Σχέση
-sr_front_tyres|Front tyres|Pneus avant|Reifen vorne|Neumáticos delanteros|Pneumatici anteriori|Voorbanden|Ön lastikler|Přední pneumatiky|Εμπρός ελαστικά
-sr_rear_tyres|Rear tyres|Pneus arrière|Reifen hinten|Neumáticos traseros|Pneumatici posteriori|Achterbanden|Arka lastikler|Zadní pneumatiky|Πίσω ελαστικά
-sr_left|left|gauche|links|izq.|sx|links|sol|levá|αριστερό
-sr_right|right|droit|rechts|der.|dx|rechts|sağ|pravá|δεξί
-sr_trips|Trips ›|Trajets ›|Fahrten ›|Trayectos ›|Viaggi ›|Ritten ›|Yolculuklar ›|Jízdy ›|Διαδρομές ›
 sr_satin|satin|satiné|seidenmatt|satinado|satinato|satijn|saten|saténová|σατινέ
 sr_black_roof|black roof|toit noir|schwarzes Dach|techo negro|tetto nero|zwart dak|siyah tavan|černá střecha|μαύρη οροφή
 sr_style_title|Colours and style|Couleurs et style|Farben und Stil|Colores y estilo|Colori e stile|Kleuren en stijl|Renkler ve stil|Barvy a styl|Χρώματα και στυλ
-sr_my_car|My car|Ma voiture|Mein Auto|Mi coche|La mia auto|Mijn auto|Aracım|Moje auto|Το αυτοκίνητό μου
-sr_tab_model|Model|Modèle|Modell|Modelo|Modello|Model|Model|Model|Μοντέλο
-sr_tab_colour|Colour|Couleur|Farbe|Color|Colore|Kleur|Renk|Barva|Χρώμα
-sr_version|Version|Version|Version|Versión|Versione|Versie|Versiyon|Verze|Έκδοση
-sr_wheels|Wheels|Jantes|Felgen|Llantas|Cerchi|Velgen|Jantlar|Kola|Ζάντες
 sr_roof|Roof|Toit|Dach|Techo|Tetto|Dak|Tavan|Střecha|Οροφή
 sr_roof_body|Body colour|Couleur carrosserie|Wagenfarbe|Color de carrocería|Colore carrozzeria|Carrosseriekleur|Gövde rengi|Barva karoserie|Χρώμα αμαξώματος
 sr_roof_black|Black roof|Toit noir|Schwarzes Dach|Techo negro|Tetto nero|Zwart dak|Siyah tavan|Černá střecha|Μαύρη οροφή
-sr_three_quarter|Three-quarter|Trois-quarts|Dreiviertel|Tres cuartos|Tre quarti|Driekwart|Üç çeyrek|Tři čtvrtě|Τρία τέταρτα
-sr_profile|Profile|Profil|Profil|Perfil|Profilo|Profiel|Profil|Profil|Προφίλ
 sr_mg4_colours|MG4 colours|Couleurs MG4|MG4-Farben|Colores MG4|Colori MG4|MG4-kleuren|MG4 renkleri|Barvy MG4|Χρώματα MG4
-sr_ver_nospoiler|No spoiler|Sans becquet|Ohne Spoiler|Sin alerón|Senza spoiler|Zonder spoiler|Rüzgarlıksız|Bez spoileru|Χωρίς αεροτομή
-sr_ver_spoiler|Double spoiler|Double aileron|Doppelspoiler|Doble alerón|Doppio spoiler|Dubbele spoiler|Çift rüzgarlık|Dvojitý spoiler|Διπλή αεροτομή
-sr_wh_steel16|16″ steel|16″ tôle|16″ Stahl|16″ acero|16″ acciaio|16″ staal|16″ çelik|16″ ocel|16″ ατσάλινες
-sr_wh_steel16_sub|Black hubcap, rare|Enjoliveur noir, rare|Schwarze Radkappe, selten|Tapacubos negro, raro|Copricerchio nero, raro|Zwarte wieldop, zeldzaam|Siyah jant kapağı, nadir|Černá poklice, vzácná|Μαύρο τάσι, σπάνιες
-sr_wh_aero17|17″ alloy|17″ alliage|17″ Alu|17″ aleación|17″ lega|17″ lichtmetaal|17″ alaşım|17″ slitina|17″ αλουμινίου
-sr_wh_aero17_sub|Two-tone cover|Enjoliveur bi-ton|Zweifarbige Abdeckung|Tapacubos bicolor|Copricerchio bicolore|Tweekleurige afdekking|İki renkli kapak|Dvoubarevný kryt|Δίχρωμο κάλυμμα
-sr_wh_lux18|18″ alloy|18″ alliage|18″ Alu|18″ aleación|18″ lega|18″ lichtmetaal|18″ alaşım|18″ slitina|18″ αλουμινίου
-sr_wh_lux18_sub|Luxury cover|Enjoliveur Luxury|Luxury Abdeckung|Tapacubos Luxury|Copricerchio Luxury|Luxury-afdekking|Luxury kapağı|Kryt Luxury|Κάλυμμα Luxury
-sr_wh_xp18|18″ XPower|18″ XPower|18″ XPower|18″ XPower|18″ XPower|18″ XPower|18″ XPower|18″ XPower|18″ XPower
-sr_wh_xp18_sub|Orange callipers|Étriers orange|Orange Bremssättel|Pinzas naranjas|Pinze arancioni|Oranje remklauwen|Turuncu kaliperler|Oranžové třmeny|Πορτοκαλί δαγκάνες
-sr_car_stops_at|The car stops at %1$d %%|La voiture s'arrête à %1$d %%|Das Auto stoppt bei %1$d %%|El coche se detiene al %1$d %%|L'auto si ferma al %1$d %%|De auto stopt bij %1$d %%|Araç %%%1$d'de durur|Auto se zastaví na %1$d %%|Σταματά στο %1$d %%
 cl_side_hint|Long press: left- or right-hand drive|Appui long : conduite à gauche ou à droite|Lange drücken: Links- oder Rechtslenker|Pulsación larga: volante a la izquierda o a la derecha|Pressione lunga: guida a sinistra o a destra|Lang drukken: links- of rechtsgestuurd|Uzun bas: soldan veya sağdan direksiyon|Dlouhé podržení: řízení vlevo nebo vpravo|Παρατεταμένο πάτημα: αριστεροτίμονο ή δεξιοτίμονο
 cl_side_title|Driving position|Poste de conduite|Fahrerplatz|Puesto de conducción|Posto di guida|Bestuurdersplaats|Sürüş konumu|Místo řidiče|Θέση οδήγησης
 cl_lhd|Left-hand drive|Conduite à gauche|Linkslenker|Volante a la izquierda|Guida a sinistra|Linksgestuurd|Soldan direksiyon|Řízení vlevo|Αριστεροτίμονο
@@ -1679,26 +1652,8 @@ sr_p_galaxy|Galaxy|Galaxie|Galaxie|Galaxia|Galassia|Melkweg|Galaksi|Galaxie|Γα
 sr_p_sunset|Sunset|Coucher de soleil|Sonnenuntergang|Atardecer|Tramonto|Zonsondergang|Gün batımı|Západ slunce|Ηλιοβασίλεμα
 sr_p_candy|Candy floss|Barbe à papa|Zuckerwatte|Algodón de azúcar|Zucchero filato|Suikerspin|Pamuk şeker|Cukrová vata|Μαλλί της γριάς
 sr_p_carbon|Forged carbon|Carbone forgé|Geschmiedeter Carbon|Carbono forjado|Carbonio forgiato|Gesmeed carbon|Dövme karbon|Kovaný karbon|Σφυρήλατο carbon
-sr_l_none|None|Aucune|Keine|Ninguna|Nessuna|Geen|Yok|Žádný|Κανένα
-sr_l_rally|Rally|Rallye|Rallye|Rally|Rally|Rally|Ralli|Rallye|Ράλι
-sr_l_flames|Flames|Flammes|Flammen|Llamas|Fiamme|Vlammen|Alevler|Plameny|Φλόγες
-sr_l_bolt|Lightning bolt|Éclair|Blitz|Rayo|Fulmine|Bliksem|Şimşek|Blesk|Κεραυνός
-sr_l_check|Chequered|Damier|Karo|Ajedrezado|Scacchi|Geblokt|Dama|Šachovnice|Καρό
-sr_l_pixels|Pixels|Pixels|Pixel|Píxeles|Pixel|Pixels|Pikseller|Pixely|Pixel
-sr_l_tricolore|Tricolore|Tricolore|Trikolore|Tricolor|Tricolore|Driekleur|Üç renk|Trikolóra|Τρίχρωμο
-sr_l_camo|Camouflage|Camouflage|Tarnmuster|Camuflaje|Mimetico|Camouflage|Kamuflaj|Maskování|Παραλλαγή
-sr_l_leopard|Leopard|Léopard|Leopard|Leopardo|Leopardo|Luipaard|Leopar|Leopard|Λεοπάρδαλη
-sr_l_zebra|Zebra|Zèbre|Zebra|Cebra|Zebra|Zebra|Zebra|Zebra|Ζέβρα
-sr_l_ladybug|Ladybird|Coccinelle|Marienkäfer|Mariquita|Coccinella|Lieveheersbeestje|Uğur böceği|Beruška|Πασχαλίτσα
-sr_l_cow|Cow|Vache|Kuh|Vaca|Mucca|Koe|İnek|Kráva|Αγελάδα
-sr_tab_livery|Livery|Livrée|Folierung|Decoración|Livrea|Belettering|Kaplama|Polep|Διακόσμηση
 sr_fun_colours|Fun colours|Coloris fun|Spaßfarben|Colores divertidos|Colori fantasia|Fun-kleuren|Eğlenceli renkler|Zábavné barvy|Διασκεδαστικά χρώματα
-sr_livery_on|Livery · on %1$s|Livrée · sur %1$s|Folierung · auf %1$s|Decoración · sobre %1$s|Livrea · su %1$s|Belettering · op %1$s|Kaplama · %1$s üzerinde|Polep · na %1$s|Διακόσμηση · σε %1$s
 sr_random|Random|Au hasard|Zufällig|Al azar|A caso|Willekeurig|Rastgele|Náhodně|Τυχαίο
-sr_painting|Painting…|Peinture…|Lackieren…|Pintando…|Verniciatura…|Spuiten…|Boyanıyor…|Lakování…|Βάψιμο…
-sr_livery_word|livery %1$s|livrée %1$s|Folierung %1$s|decoración %1$s|livrea %1$s|belettering %1$s|kaplama %1$s|polep %1$s|διακόσμηση %1$s
-sr_v2l_banner|The car powers the external socket · automatic stop at %1$d %%|La voiture alimente la prise extérieure · arrêt automatique à %1$d %%|Das Auto versorgt die externe Steckdose · automatischer Stopp bei %1$d %%|El coche alimenta la toma exterior · parada automática al %1$d %%|L'auto alimenta la presa esterna · arresto automatico al %1$d %%|De auto voedt het externe stopcontact · automatische stop bij %1$d %%|Araç harici prizi besliyor · %%%1$d'de otomatik durma|Auto napájí vnější zásuvku · automatické zastavení na %1$d %%|Το αυτοκίνητο τροφοδοτεί την εξωτερική πρίζα · αυτόματη διακοπή στο %1$d %%
-sr_v2l_before|Before the automatic stop|Avant l'arrêt automatique|Bis zum automatischen Stopp|Antes de la parada automática|Prima dell'arresto automatico|Voor de automatische stop|Otomatik durmadan önce|Do automatického zastavení|Πριν από την αυτόματη διακοπή
 sr_v2l_usable|Usable battery|Batterie utilisable|Nutzbare Batterie|Batería utilizable|Batteria utilizzabile|Bruikbare batterij|Kullanılabilir batarya|Využitelná baterie|Αξιοποιήσιμη μπαταρία
 sr_v2l_energy|Energy available|Énergie disponible|Verfügbare Energie|Energía disponible|Energia disponibile|Beschikbare energie|Kullanılabilir enerji|Dostupná energie|Διαθέσιμη ενέργεια
 sr_v2l_time|At this power|À cette puissance|Bei dieser Leistung|A esta potencia|A questa potenza|Bij dit vermogen|Bu güçte|Při tomto výkonu|Με αυτή την ισχύ

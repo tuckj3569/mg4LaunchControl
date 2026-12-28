@@ -72,7 +72,7 @@ class CarPropsDeclaredTest {
 
     /** The stop lights' pedal pressure on a car that does not list it: read once, then never asked for again. */
     @Test fun aMissingBrakePressureIsReadOnce() {
-        val id = app.mg4dash.cards.CarCard.BRAKE_PRESSURE
+        val id = app.mg4dash.car.CarReadings.BRAKE_PRESSURE
         val mock = CarProps::class.java.getDeclaredField("mock").apply { isAccessible = true }.get(CarProps) as MutableMap<*, *>
         val absent = CarProps::class.java.getDeclaredField("absent").apply { isAccessible = true }.get(CarProps) as MutableSet<*>
         mock.remove(id)
@@ -84,8 +84,8 @@ class CarPropsDeclaredTest {
         } finally { absent.remove(id) }
     }
 
-    @Test fun theCarCardNoLongerAsksForTheMissingHazardProperty() {
-        val src = java.io.File("src/main/java/app/mg4dash/cards/CarCard.kt").readText()
+    @Test fun nothingAsksForTheMissingHazardProperty() {
+        val src = java.io.File("src/main/java/app/mg4dash/car/CarReadings.kt").readText()
         assertFalse(src.contains("getInt(HAZARD)"))
         assertFalse(src.contains("= 0x11400e03"))
     }

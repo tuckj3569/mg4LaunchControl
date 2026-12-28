@@ -28,7 +28,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 
 /**
- * The car in 3D on the Vehicle page (Settings › Car, off by default), exactly where its picture is ([CarImage]): turned by a finger, its
+ * The car in 3D on the home and on the Energy page: turned by a finger, its
  * wheels, lamps, windows and body following the car. On a surface of its own over the page: a SurfaceView, since a TextureView stays
  * black on SWI68. Drawn only when something moves, 30 times a second at most while driving; standing still, not at all. While it has
  * nothing to show, or if the head unit cannot draw it, [showing] is false and the picture stays.
@@ -93,17 +93,15 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
     private var plug: PlugState? = null
     private var flow = 0f
 
-    /** The driver's own paint and roof. The model has one kind of wheels and no livery. */
+    /** The driver's own paint and roof. */
     fun paint(look: CarLook, light: Boolean) {
         val p = look.paint; val black = look.roof
         val key = listOf(p.id, black, light)
         if (key == lookKey) return
         lookKey = key
-        // A patterned paint has no single colour: its sample's
-        val c = if (p.fx != null) floatArrayOf(PaintShop.LUT[p.hex shr 16 and 255], PaintShop.LUT[p.hex shr 8 and 255], PaintShop.LUT[p.hex and 255]) else p.linear
+        val c = p.linear
         val (metal, gloss) = when (p.finish) {
-            PaintShop.Finish.SOLID -> 0f to 1f; PaintShop.Finish.METAL -> .55f to 1f; PaintShop.Finish.CHROME -> 1f to 1f
-            PaintShop.Finish.SATIN -> .45f to .35f; PaintShop.Finish.MATTE -> .1f to .15f
+            CarPaint.Finish.SOLID -> 0f to 1f; CarPaint.Finish.METAL -> .55f to 1f; CarPaint.Finish.CHROME -> 1f to 1f; CarPaint.Finish.SATIN -> .45f to .35f
         }
         this.look = Car3dShot.Look(c, if (black) floatArrayOf(.004f, .004f, .005f) else c, metal, gloss, light, this.look.floor)
         // Light goes through the X-ray car: no shadow of it, nor its colour on the floor
@@ -116,7 +114,7 @@ internal class Car3dView(context: Context, private val onTop: Boolean = true, pr
         wake()
     }
 
-    /** What the car does, as last read ([CarMotion.setMotion] and the others). */
+    /** What the car does, as last read ([CarMotion]). */
     fun follow(speedKmh: Float?, reverse: Boolean, signal: CarMotion.Signal, braking: Boolean, now: Long = SystemClock.uptimeMillis()) {
         val was = listOf(this.signal, this.braking, spinTo, tiltTo)
         if (signal != this.signal) { this.signal = signal; signalSince = now }

@@ -41,11 +41,11 @@ class VehicleActivity : Activity() {
         @JvmField var MOCK_STEER_DEG: Float? = 0f
         @JvmField var MOCK_LOCKED: Boolean? = true
         /** The car's indicators, speed and brake pressure (the car card's reader; replaced in the tests). */
-        @JvmField var motionReader: suspend () -> Triple<Int?, Float?, Int?> = { app.mg4dash.cards.CarCard.readMotionNow() }
+        @JvmField var motionReader: suspend () -> Triple<Int?, Float?, Int?> = { app.mg4dash.car.CarReadings.readMotionNow() }
 
         /** The car alive: the car card's Animations option, never in maintenance. */
         fun motionOn(ctx: Context): Boolean =
-            app.mg4dash.cards.CardPrefs(ctx, app.mg4dash.ui.HomeSlots.Card.CAR).bool(app.mg4dash.cards.CarCard.ANIMATIONS, true) &&
+            app.mg4dash.cards.CardPrefs(ctx, app.mg4dash.ui.HomeSlots.Card.CAR).bool(app.mg4dash.car.CarReadings.ANIMATIONS, true) &&
                 !app.mg4dash.system.Maintenance.on(ctx)
     }
 }

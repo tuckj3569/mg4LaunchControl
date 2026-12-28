@@ -67,11 +67,11 @@ class PageTextShots {
         return rows.sortedBy { it.first }.joinToString("\n") { "${it.third}  |  ${it.second}" } + "\n"
     }
 
-    /** "Colours and style" (long press on the Vehicle page's car), its three tabs. */
+    /** "Colours and style" (long press on the car). */
     private fun style(name: String) {
         val a = Robolectric.buildActivity(app.mg4dash.pages.VehicleActivity::class.java).setup().get()
-        for (tab in 0..2) {
-            app.mg4dash.showroom.StyleWindow.show(a, app.mg4dash.showroom.CarLook(a), tab) {}
+        run {
+            app.mg4dash.showroom.StyleWindow.show(a, app.mg4dash.showroom.CarLook(a)) {}
             repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS) }
             val d = org.robolectric.shadows.ShadowDialog.getLatestDialog()
             val root = d.window!!.decorView
@@ -82,8 +82,8 @@ class PageTextShots {
             root.layout(0, 0, 1920, 720)
             val bmp = Bitmap.createBitmap(1920, 720, Bitmap.Config.ARGB_8888)
             root.draw(Canvas(bmp))
-            File(out, "${name}_$tab.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            File(out, "${name}_$tab.txt").writeText(sizes(root))
+            File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(out, "$name.txt").writeText(sizes(root))
             d.dismiss()
         }
         a.finish()

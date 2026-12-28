@@ -6,8 +6,6 @@ import app.mg4dash.car.CarBridge
 import app.mg4dash.car.CarWindows
 import app.mg4dash.car.CarWindows.Win
 import app.mg4dash.car.WindowAutoClose
-import app.mg4dash.showroom.OpeningsColumn
-import app.mg4dash.showroom.WindowGlass
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,8 +22,8 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Windows on a fake car (28/11): the commands sent to each window and when, the doors' lock, the settings, the
- * drawing's rules and the words, and the new strings in every language.
+ * Windows on a fake car (28/11): the commands sent to each window and when, the doors' lock, the settings
+ * and the new strings in every language.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -197,15 +195,16 @@ class WindowsCarTest {
         assertEquals("only a second stop to the driver's window", listOf(CarWindows.STOP), to(Win.FRONT_LEFT).drop(n).map { it.third })
     }
 
-    /** The windows toggle as wide as the padlock button above it, both centred in the column (28/11). */
-    @Test fun toggleAsWideAsThePadlock() {
-        assertEquals(72.5f, OpeningsColumn.BUTTON_DP, .01f)
-        assertTrue(OpeningsColumn.BUTTON_DP < OpeningsColumn.WIDTH_DP)
-    }
-
-    @Test fun padlockFollowsTheDoors() {
-        assertTrue(OpeningsColumn.padlockOpen(false))
-        assertFalse(OpeningsColumn.padlockOpen(true)); assertFalse(OpeningsColumn.padlockOpen(null))
+    @Test fun windowsPlan() {
+        val p = CarWindows
+        assertEquals(CarWindows.Plan.Full(false), p.plan(.01f, .5f, 4000, 5000))
+        assertEquals(CarWindows.Plan.Full(true), p.plan(.99f, .5f, 4000, 5000))
+        assertEquals(CarWindows.Plan.None, p.plan(.5f, .51f, 4000, 5000))
+        assertEquals("down a quarter of its opening time", CarWindows.Plan.Part(true, 1000), p.plan(.5f, .25f, 4000, 5000))
+        assertEquals("up a quarter of its closing time", CarWindows.Plan.Part(false, 1250), p.plan(.25f, .5f, 4000, 5000))
+        assertEquals("unknown: closed first, then down", CarWindows.Plan.CloseThenOpen(1600), p.plan(.4f, null, 4000, 5000))
+        assertTrue(p.reached(.41f, .4f, open = true)); assertFalse(p.reached(.39f, .4f, open = true))
+        assertTrue(p.reached(.39f, .4f, open = false))
     }
 
     @Test fun atStopReadsTheSensor() {
@@ -341,75 +340,6 @@ class WindowsCarTest {
         assertTrue(sent.all { it.third in listOf(CarWindows.STOP, CarWindows.UP) })
         assertEquals(WindowAutoClose.Result.DONE, WindowAutoClose.last(ctx)?.first)
         assertFalse(sent.isEmpty())
-    }
-
-    /**
-     * 28/11 crash: one window fully open (its picture the oldest in the cache), another still moving: each new picture
-     * pushed the open one out and recycled it right before it was drawn. Every step of a whole opening, both views.
-     */
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test fun aWindowAtItsStopWhileAnotherMovesNeverDrawsARecycledPicture() {
-        val glass = WindowGlass(ctx)
-        val bmp = android.graphics.Bitmap.createBitmap(1600, 720, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bmp)
-        for (q in listOf(true, false)) {
-            val (w, h) = if (q) 1600 to 720 else 1840 to 680
-            val box = android.graphics.RectF(0f, 0f, 1600f, 1600f * h / w)
-            for (step in 0..100) {
-                val rear = step / 100f
-                val layer = canvas.saveLayer(null, null)
-                canvas.drawColor(android.graphics.Color.BLUE)
-                glass.cut(canvas, box, w, q, 1f, rear)
-                canvas.restoreToCount(layer)
-                glass.draw(canvas, box, w, h, q, 1f, rear)
-                // And the other way round: the rear one open, the front one moving
-                glass.draw(canvas, box, w, h, q, rear, 1f)
-            }
-        }
-    }
-
-    /** Closed windows: nothing drawn on the car, whatever its place on the stage (the car's own picture shows). */
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test fun closedWindowsDrawNothing() {
-        val glass = WindowGlass(ctx)
-        for (q in listOf(true, false)) for (shift in listOf(0f, -30f, -55f)) {
-            val (w, h) = if (q) 1600 to 720 else 1840 to 680
-            val bmp = android.graphics.Bitmap.createBitmap(1700, 800, android.graphics.Bitmap.Config.ARGB_8888)
-            val c = android.graphics.Canvas(bmp)
-            val box = android.graphics.RectF(60f + shift, 20f, 60f + shift + 1500f, 20f + 1500f * h / w)
-            glass.cut(c, box, w, q, 0f, .01f)
-            glass.draw(c, box, w, h, q, 0f, .01f)
-            val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-            assertTrue("q=$q shift=$shift", px.all { it == 0 })
-        }
-    }
-
-    @Test fun glassRules() {
-        assertFalse(WindowGlass.shown(null)); assertFalse(WindowGlass.shown(.01f)); assertTrue(WindowGlass.shown(.02f))
-        assertFalse(WindowGlass.onlyDark(.96f)); assertTrue(WindowGlass.onlyDark(.97f))
-        assertEquals(.5f * (141 + 6), WindowGlass.shift(.5f, 141), .001f)
-        assertEquals(0f, WindowGlass.shift(0f, 141), 0f)
-    }
-
-    /** The cabin seen through the open windows: a layer per view and theme, shipped with the app. */
-    @Test fun cabinLayersShipped() {
-        listOf("q_winin_day", "q_winin_night", "s_winin_day", "s_winin_night", "q_win_f", "q_win_r", "s_win_f", "s_win_r").forEach { n ->
-            val b = ctx.assets.open("showroom/$n" + if ("winin" in n) ".png" else ".webp").use { android.graphics.BitmapFactory.decodeStream(it) }
-            assertTrue(n, b != null && b.width > 0)
-        }
-    }
-
-    @Test fun windowsWord() {
-        assertEquals("Windows", OpeningsColumn.windowsWord(ctx, listOf(0f, 0f, null, .01f)))
-        assertEquals("1 open", OpeningsColumn.windowsWord(ctx, listOf(.5f, 0f, 0f, 0f)))
-        assertEquals("3 open", OpeningsColumn.windowsWord(ctx, listOf(1f, .3f, 0f, .02f)))
-    }
-
-    @Config(qualifiers = "fr")
-    @Test fun windowsWordInFrench() {
-        assertEquals("Vitres", OpeningsColumn.windowsWord(ctx, listOf(0f, 0f, 0f, 0f)))
-        assertEquals("1 ouverte", OpeningsColumn.windowsWord(ctx, listOf(0f, 0f, 1f, 0f)))
-        assertEquals("2 ouvertes", OpeningsColumn.windowsWord(ctx, listOf(1f, 1f, 0f, 0f)))
     }
 
     /** Every new string in every language, none empty. */

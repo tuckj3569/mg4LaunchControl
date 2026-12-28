@@ -36,6 +36,7 @@ class GreekLabelsTest {
         CarBridge.testState { it.copy(connected = true, driveMode = 3, steeringMode = 2, brakePedalMode = 0) }
         val a = Robolectric.buildActivity(cls).setup().get()
         repeat(6) { shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS) }
+        (a as? EnergyActivity)?.hero?.openPage(R.string.tr_col_cons)
         val root = a.window.decorView
         root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); root.layout(0, 0, 1920, 720)
         for (id in ids) {
@@ -59,7 +60,7 @@ class GreekLabelsTest {
         for (vertical in listOf(true, false)) for (style in 1..2) {
             val w = "${if (vertical) "side" else "bottom"} bar, style $style,"
             fun set(home: Int) = sp.edit().clear().putInt("theme_mode", 1).putInt("theme_style", style).putBoolean("vertical_dock", vertical).putInt("home_style", home).putBoolean("tutorial_shortcuts_seen", true)
-            set(0).putBoolean("car_3d_pages", false).commit()
+            set(0).putInt("consumption_period", 2).commit()
             check(EnergyActivity::class.java, "$w energy", R.string.en_last_year)
         }
         assertEquals(emptyList<String>(), faults)

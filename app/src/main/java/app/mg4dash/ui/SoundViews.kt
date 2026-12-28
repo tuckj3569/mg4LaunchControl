@@ -2,6 +2,7 @@ package app.mg4dash.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -9,8 +10,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.ColorUtils
 import app.mg4dash.R
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -32,52 +33,48 @@ class SoundFieldView(context: Context) : View(context) {
     private val car = RectF()
     private var lastTap = 0L
 
-    /**
-     * The car from above (27/11): the same 3D renders as the Vehicle page, painted by [app.mg4dash.showroom.PaintShop]
-     * as chosen in "Colours and style" (paint, fun paints, livery, black roof, double spoiler, wheels); painted again
-     * when that choice changes.
-     */
-    private var photo: android.graphics.Bitmap? = null
-    private var photoKey: Any? = null
-    private var job: kotlinx.coroutines.Job? = null
+    private val shape = Path()
+    private val glass = Path()
 
-    private fun painted(widthPx: Int): android.graphics.Bitmap? {
-        if (widthPx <= 0) return photo
-        val cfg = app.mg4dash.showroom.CarLook(context).config(app.mg4dash.showroom.PaintShop.View.TOP)
-        val scale = app.mg4dash.showroom.PaintShop.scaleFor(context, cfg.view, widthPx)
-        val key = cfg to scale
-        if (key != photoKey && job?.isActive != true) {
-            photoKey = key
-            app.mg4dash.showroom.PaintShop.cached(cfg, scale)?.let { photo = it; return it }
-            job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                val b = try { app.mg4dash.showroom.PaintShop.render(context, cfg, scale) } catch (e: Exception) {
-                    android.util.Log.w("MG4L.Sound", "top view: ${e.message}"); return@launch
-                }
-                photo = b; invalidate()
-            }
-        }
-        return photo
+    /** The car from above, its nose at the top, in the colour chosen for it. */
+    private fun drawCar(cv: Canvas) {
+        val s = shell; val w = s.width(); val h = s.height(); val cx = s.centerX()
+        fun x(k: Float) = cx + w * k
+        fun y(k: Float) = s.top + h * k
+        val look = app.mg4dash.showroom.CarLook(context)
+        val hex = Color.BLACK or look.paint.hex
+        // The mirrors, then the body over them
+        fill.shader = null; fill.color = ColorUtils.blendARGB(hex, Color.BLACK, .45f)
+        for (side in listOf(-1f, 1f)) cv.drawOval(minOf(x(side * .47f), x(side * .6f)), y(.3f), maxOf(x(side * .47f), x(side * .6f)), y(.345f), fill)
+        shape.rewind(); shape.moveTo(cx, y(0f))
+        shape.cubicTo(x(.3f), y(0f), x(.46f), y(.03f), x(.49f), y(.13f)); shape.cubicTo(x(.51f), y(.3f), x(.5f), y(.7f), x(.49f), y(.88f)); shape.cubicTo(x(.47f), y(.97f), x(.3f), y(1f), cx, y(1f))
+        shape.cubicTo(x(-.3f), y(1f), x(-.47f), y(.97f), x(-.49f), y(.88f)); shape.cubicTo(x(-.5f), y(.7f), x(-.51f), y(.3f), x(-.49f), y(.13f)); shape.cubicTo(x(-.46f), y(.03f), x(-.3f), y(0f), cx, y(0f)); shape.close()
+        val dark = ColorUtils.blendARGB(hex, Color.BLACK, .4f)
+        fill.shader = LinearGradient(s.left, 0f, s.right, 0f, intArrayOf(dark, hex, ColorUtils.blendARGB(hex, Color.WHITE, .22f), hex, dark), null, Shader.TileMode.CLAMP)
+        cv.drawPath(shape, fill); fill.shader = null
+        body.color = c(R.color.panel_border); body.strokeWidth = 2 * d; cv.drawPath(shape, body)
+        // The glass all round, the roof on it
+        fill.color = 0xFF10151C.toInt()
+        glass.rewind(); glass.moveTo(x(-.4f), y(.3f)); glass.quadTo(cx, y(.2f), x(.4f), y(.3f)); glass.lineTo(x(.42f), y(.82f)); glass.quadTo(cx, y(.92f), x(-.42f), y(.82f)); glass.close()
+        cv.drawPath(glass, fill)
+        fill.color = if (look.roof) 0xFF1C222A.toInt() else ColorUtils.blendARGB(hex, Color.WHITE, .08f)
+        cv.drawRoundRect(x(-.33f), y(.37f), x(.33f), y(.79f), w * .1f, w * .1f, fill)
     }
 
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); job?.cancel(); photoKey = null }
-
-    private val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     /** Body (without mirrors): area where the sound point is placed. */
     private val shell = RectF()
 
     override fun onDraw(cv: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        // Photo scaled to the available height, front at the top
-        // (the photo has a transparent margin: let it overlap the front / rear labels a little)
-        // 85 % of the height left (27/11: the render was too big), centred
+        // 85 % of the height left (27/11), centred, front at the top
         val ch = (h - 16 * d) * .85f
-        val ratio = 0.6f   // the render: 720 × 1200, nose at the top
+        val ratio = 0.6f
         val cw = ch * ratio
         val top = (h - ch) / 2
         car.set((w - cw) / 2, top, (w + cw) / 2, top + ch)
-        // The body in the render (its trim's box, 161..559 × 49..1150 of 720 × 1200)
+        // The body, without its mirrors
         shell.set(car.left + cw * 0.224f, car.top + ch * 0.041f, car.left + cw * 0.776f, car.top + ch * 0.958f)
-        painted(cw.toInt())?.let { bmp -> cv.drawBitmap(bmp, null, car, photoPaint) }
+        drawCar(cv)
         // Speakers (front and rear doors)
         fill.color = c(R.color.text_title)
         for ((sx, sy) in listOf(0f to 0.4f, 1f to 0.4f, 0f to 0.64f, 1f to 0.64f))

@@ -1,32 +1,22 @@
 package app.mg4dash
 
 import app.mg4dash.showroom.CarFloor
-import app.mg4dash.showroom.PaintShop
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** The floor under the car (05/12): its camera puts the visible wheels on the render's ground anchors (car.json). */
+/** The floor under the car (05/12), and where its points fall in the two views it was made for. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class CarFloorTest {
-    @Test fun theWheelsLandOnTheGroundAnchors() {
-        val meta = PaintShop.meta(RuntimeEnvironment.getApplication())
-        for (view in listOf(PaintShop.View.Q34, PaintShop.View.SIDE)) {
-            val an = meta.getValue(view).anchors
-            for ((wheel, y) in listOf("front" to -1.273f, "rear" to 1.462f)) {
-                val g = an.getJSONObject(wheel).getJSONArray("ground")
-                val (u, v) = CarFloor.project(view, .895f, y)!!
-                assertEquals("$view $wheel u", g.getDouble(0).toFloat(), u, 2f)
-                assertEquals("$view $wheel v", g.getDouble(1).toFloat(), v, 2f)
-            }
+    @Test fun theNoseIsOnTheLeftAndTheRearWheelOnTheRight() {
+        for (threeQuarter in listOf(true, false)) {
+            val (front, _) = CarFloor.project(threeQuarter, .895f, -1.273f); val (rear, _) = CarFloor.project(threeQuarter, .895f, 1.462f)
+            assertTrue("$threeQuarter: $front, $rear", front > 0f && rear > front + 300f && rear < 1840f)
         }
-        assertNull(CarFloor.project(PaintShop.View.TOP, 0f, 0f))
     }
 
     @Test fun oneShadowUnderTheCarNothingFarAway() {

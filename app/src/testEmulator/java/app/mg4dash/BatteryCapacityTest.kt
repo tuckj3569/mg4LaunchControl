@@ -124,7 +124,6 @@ class BatteryCapacityTest {
     @Test
     @Config(qualifiers = "fr-w1920dp-h720dp-land-mdpi")
     fun energyBatteryWindowConfirmsTheResetAndRefreshesTheEstimate() {
-        prefs.car3d = false
         store(BatteryCapacity.Sample(System.currentTimeMillis(), 44f, 15, 50f))
         val activity = Robolectric.buildActivity(EnergyActivity::class.java).setup().get()
         val main = shadowOf(Looper.getMainLooper())
@@ -133,9 +132,9 @@ class BatteryCapacityTest {
             if (v is TextView) yield(v)
             else if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(texts(v.getChildAt(i)))
         }
-        val battery = texts(activity.window.decorView).first { it.text.contains(activity.getString(R.string.en_battery_settings)) }
+        val battery = EnergyActivity::class.java.getDeclaredField("batteryButton").apply { isAccessible = true }.get(activity) as TextView
         assertTrue(battery.text.contains("%"))
-        battery.performClick()
+        texts(activity.window.decorView).single { it.isClickable && it.text == activity.getString(R.string.simple_battery) }.performClick()
         val options = ShadowDialog.getLatestDialog()
         val label = activity.getString(R.string.vh_soh_reset)
         val reset = texts(options.window!!.decorView).first { it.text == label && it.isClickable }

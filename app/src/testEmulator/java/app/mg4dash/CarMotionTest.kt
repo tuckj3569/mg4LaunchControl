@@ -37,18 +37,7 @@ class CarMotionTest {
         assertEquals(CarMotion.MAX_DEG_S, -CarMotion.degreesPerSecond(130f, false), 0f)
         assertEquals(CarMotion.MAX_DEG_S, -CarMotion.degreesPerSecond(50f, false), 0f)
         // At 30 frames a second, never more than a quarter of a five-spoke wheel's gap a frame
-        assertTrue(CarMotion.MAX_DEG_S * CarMotion.FRAME_MS / 1000f <= 72f / 4f)
-    }
-
-    @Test fun theRimsBlurProgressivelyInEitherDirection() {
-        for (reverse in listOf(false, true)) {
-            fun blur(kmh: Float) = CarMotion.blurFraction(CarMotion.degreesPerSecond(kmh, reverse))
-            assertEquals(0f, blur(0f), 0f)
-            assertEquals(0f, blur(30f), 0f)
-            assertEquals(.5f, blur(40f), .001f)
-            assertEquals(1f, blur(50f), 0f)
-            assertEquals(1f, blur(110f), 0f)
-        }
+        assertTrue(CarMotion.MAX_DEG_S / 30f <= 72f / 4f)
     }
 
     @Test fun stopsAtOnceStandingOrUnknown() {
@@ -58,15 +47,6 @@ class CarMotionTest {
         assertEquals(0f, CarMotion.degreesPerSecond(Float.NaN, false), 0f)
     }
 
-    @Test fun halosInEachView() {
-        for (q in listOf(false, true)) {
-            assertEquals("headlight, mirror, rear lamp", 3, CarMotion.haloCount(q, Signal.LEFT))
-            assertTrue("the right side, seen from the left", CarMotion.haloCount(q, Signal.RIGHT) >= 1)
-            assertEquals(CarMotion.haloCount(q, Signal.LEFT) + CarMotion.haloCount(q, Signal.RIGHT), CarMotion.haloCount(q, Signal.HAZARD))
-            assertEquals(0, CarMotion.haloCount(q, Signal.NONE))
-        }
-    }
-
     /**
      * The direction, frozen (19:06): the cars are drawn nose to the left; going forward, the top of a wheel moves
      * towards the nose (left on the screen, anticlockwise), in R towards the tail (clockwise). The canvas's rotation, y
@@ -74,7 +54,7 @@ class CarMotionTest {
      */
     @Test fun topOfTheWheelGoesTowardsTheNoseForward() {
         fun topAfter(degPerSec: Float): Double {
-            val th = Math.toRadians(degPerSec * CarMotion.FRAME_MS / 1000.0)
+            val th = Math.toRadians(degPerSec / 30.0)
             return 0.0 * Math.cos(th) - (-1.0) * Math.sin(th)   // the top point (0, -1), one frame later
         }
         assertTrue("forward: towards the nose, on the left", topAfter(CarMotion.degreesPerSecond(30f, false)) < 0)

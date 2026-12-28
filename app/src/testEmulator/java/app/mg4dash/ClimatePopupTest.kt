@@ -11,7 +11,7 @@ import app.mg4dash.car.CarBridge
 import app.mg4dash.car.CarProps
 import app.mg4dash.car.StateCell
 import app.mg4dash.car.VehicleState
-import app.mg4dash.cards.CarCard
+import app.mg4dash.car.CarReadings
 import app.mg4dash.climate.ClimatePopup
 import app.mg4dash.climate.JoystickKeys
 import app.mg4dash.pages.EnergyActivity
@@ -321,7 +321,7 @@ class ClimatePopupTest {
     }
 
     @Test fun neverOverTheReversingCamera() {
-        ready(); tap(); VehicleActivity.MOCK_GEAR = CarCard.GEAR_R
+        ready(); tap(); VehicleActivity.MOCK_GEAR = CarReadings.GEAR_R
         advance(400); assertFalse(ClimatePopup.shown); assertNull(PopupLeds.shownForTest())
         tap(); assertFalse("nor opened there", ClimatePopup.shown); assertNull(PopupLeds.shownForTest())
     }

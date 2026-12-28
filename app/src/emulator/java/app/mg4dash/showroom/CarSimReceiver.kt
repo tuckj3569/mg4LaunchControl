@@ -9,7 +9,7 @@ import android.content.Context
 import android.content.Intent
 import app.mg4dash.car.CarBridge
 import app.mg4dash.car.CarProps
-import app.mg4dash.cards.CarCard
+import app.mg4dash.car.CarReadings
 import app.mg4dash.pages.EnergyActivity
 import app.mg4dash.pages.VehicleActivity
 
@@ -25,8 +25,8 @@ import app.mg4dash.pages.VehicleActivity
  */
 class CarSimReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.hasExtra("speed")) CarCard.debugSpeed = intent.getIntExtra("speed", 0).takeIf { it >= 0 }?.toFloat()
-        if (intent.hasExtra("turn")) CarCard.debugTurn = intent.getIntExtra("turn", 0)
+        if (intent.hasExtra("speed")) CarReadings.debugSpeed = intent.getIntExtra("speed", 0).takeIf { it >= 0 }?.toFloat()
+        if (intent.hasExtra("turn")) CarReadings.debugTurn = intent.getIntExtra("turn", 0)
         if (intent.hasExtra("gear")) VehicleActivity.MOCK_GEAR = intent.getIntExtra("gear", 1)
         if (intent.hasExtra("lights")) VehicleActivity.MOCK_LIGHTS = intent.getBooleanExtra("lights", false)
         if (intent.hasExtra("locked")) VehicleActivity.MOCK_LOCKED = intent.getBooleanExtra("locked", true)
@@ -37,7 +37,7 @@ class CarSimReceiver : BroadcastReceiver() {
         if (intent.hasExtra("steer")) VehicleActivity.MOCK_STEER_DEG = intent.getIntExtra("steer", 0).toFloat()
         if (intent.hasExtra("kw")) {
             val kw = intent.getFloatExtra("kw", 0f)
-            CarCard.debugLiveKw = kw
+            CarReadings.debugLiveKw = kw
             EnergyActivity.MOCK_PACK_KW = kw
         }
         if (intent.hasExtra("heat")) CarProps.setInt(CarProps.DRVNG_PTC_HEAT, if (intent.getBooleanExtra("heat", false)) 0 else 1, "sim heat")
@@ -50,7 +50,7 @@ class CarSimReceiver : BroadcastReceiver() {
         }
         if (intent.hasExtra("brake")) {
             val pressure = if (intent.getBooleanExtra("brake", false)) 4_400 else 0
-            VehicleActivity.motionReader = { CarCard.readMotionNow().copy(third = pressure) }
+            VehicleActivity.motionReader = { CarReadings.readMotionNow().copy(third = pressure) }
         }
     }
 }

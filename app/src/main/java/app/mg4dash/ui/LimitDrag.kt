@@ -18,8 +18,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
- * The charge limit slid with a finger along a drawn battery (22/12): the Simple home's bars ([LimitBar]) and the car of
- * the Energy pages ([app.mg4dash.showroom.EnergyCar]). Its line is a handle: it goes from one choice to the next, the
+ * The charge limit slid with a finger along a drawn battery (22/12), the bars of [LimitBar]. Its line is a handle: it goes from one choice to the next, the
  * value in a bubble over the finger, and is [chosen] when the finger leaves. Any other touch is left to the card or page.
  *
  * [track]: the battery in [host]'s pixels, from 0 % on its left to 100 % on its right.

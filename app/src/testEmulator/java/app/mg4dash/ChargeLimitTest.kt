@@ -1,23 +1,16 @@
 package app.mg4dash
 
 import android.app.Activity
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import app.mg4dash.SimpleHomeBench.all
-import app.mg4dash.SimpleHomeBench.at
-import app.mg4dash.SimpleHomeBench.shown
 import app.mg4dash.car.CarProps
 import app.mg4dash.energy.ChargeLimit
-import app.mg4dash.showroom.EnergyCar
 import app.mg4dash.system.AppLanguage
 import app.mg4dash.system.BatteryStore
 import app.mg4dash.system.Firmware.Gen
-import app.mg4dash.ui.MinText
 import app.mg4dash.ui.ShortcutTiles
 import app.mg4dash.ui.ShortcutTiles.Tile
 import app.mg4dash.ui.ShortcutsPanel
@@ -40,15 +33,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The charge limit (#250): offered on every car but the 51 kWh, its values, its shortcut tile and its place on the Energy
- * page and the Simple home. Slid along their batteries: [ChargeLimitDragTest].
+ * page. The bar of a limit slid with a finger: [ChargeLimitDragTest].
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [28], qualifiers = "en-w1920dp-h720dp-land-mdpi")
 class ChargeLimitTest : ChargeLimitBase() {
-    /** Where the Simple home's middle card starts (px). */
-    private val MIDDLE = 721
-
     // ── Where, and what is sent ──
 
     @Test fun hiddenOnTheFiftyOneAloneWhateverTheFirmware() {
@@ -148,17 +138,8 @@ class ChargeLimitTest : ChargeLimitBase() {
     }
 
 
-    // ── The Simple home and the Energy page ──
+    // ── The Energy page ──
 
-
-    /** What [v] writes when drawn. */
-    private fun written(v: View): List<String> {
-        val texts = ArrayList<String>()
-        v.draw(object : Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)) {
-            override fun drawText(text: String, x: Float, y: Float, paint: Paint) { texts += text; super.drawText(text, x, y, paint) }
-        })
-        return texts
-    }
 
     @Test fun onTheEnergyPage() {
         car(80)
@@ -166,22 +147,14 @@ class ChargeLimitTest : ChargeLimitBase() {
         battery(64)
         val a = energy()
         val limit = limitOf(a)!!
-        assertEquals("one button, not every value side by side (22/12)", 1, (limit.button.parent as ViewGroup).childCount)
         waitFor("the car's limit") { limit.value == "80 %" }
-        assertEquals(a.getString(R.string.sr_car_stops_at, 80), limit.note.text.toString())
-        val drawn = field(a, "energyCar") as EnergyCar
-        assertEquals("marked on the battery", 80, drawn.limit)
-        settle(a); assertEquals("its figure alone: the word is on the page (22/12)", listOf("80 %"), written(drawn))
-        // Never under the pages' smallest text, however small the car is drawn
-        val floor = MinText.PAGE_SP * a.resources.displayMetrics.scaledDensity
-        for (k in listOf(.2f, .28f, .41f, .6f, 1f)) assertTrue("$k", drawn.labelSize(k) * k >= floor - .01f)
+        assertEquals("marked on the battery", 80, a.carLimit)
         choose(limit.button, 40)
-        assertEquals("said at once", "40 %", limit.value); assertEquals(40, drawn.limit); assertEquals(40, prefs.chargeLimit)
-        assertEquals(a.getString(R.string.sr_car_stops_at, 40), limit.note.text.toString())
+        assertEquals("said at once", "40 %", limit.value); assertEquals(40, a.carLimit); assertEquals(40, prefs.chargeLimit)
         waitFor("sent") { ChargeLimit.read() == 40 }
         car(100)
         waitFor("set in the car") { limit.value == "100 %" }
-        assertEquals(a.getString(R.string.en_no_limit), limit.note.text.toString()); assertEquals("its handle stays, to be slid", 100, drawn.limit)
+        assertEquals(100, a.carLimit)
     }
 
     /** What the car had when read, given back only once [gate] opens. */
@@ -222,20 +195,6 @@ class ChargeLimitTest : ChargeLimitBase() {
         } finally { gate.countDown() }
     }
 
-    @Test fun onTheSimpleEnergyPage() {
-        car(70)
-        battery(51); assertNull("51 kWh: as before", field(energy(simple = true), "limitTitle")); close()
-        battery(77)
-        val a = energy(simple = true)
-        val line = (field(a, "limitTitle") as TextView).parent as View
-        fun says(percent: Int) = all(line).filterIsInstance<TextView>().any { it.text.toString() == "$percent %" }
-        waitFor("the car's limit") { says(70) }
-        settle(a); assertEquals("its figure alone on the battery", listOf("70 %"), written(field(a, "energyCar") as View))
-        choose(line, 40)
-        assertTrue("said at once", says(40))
-        waitFor("sent") { ChargeLimit.read() == 40 }
-    }
-
     @Test fun thePageBuiltAgainOnceTheBatteryIsKnown() {
         val asked = ArrayList<Activity>(); Themes.recreateForTest = { asked += it }
         var a = energy()
@@ -274,7 +233,8 @@ class ChargeLimitTest : ChargeLimitBase() {
                 val a = energy(side = side, style = 1); val limit = limitOf(a)!!
                 for (percent in listOf(100, 80)) {
                     car(percent); waitFor("$l $percent") { limit.value == "$percent %" }; settle(a)
-                    check("$l, energy, side bar $side, $percent %", listOf(limit.button, limit.title, limit.note))
+                    check("$l, energy, side bar $side, $percent %", listOf(limit.figure))
+                    check("$l, its name, side bar $side", listOf(limit.title), lines = 2)
                     // The charge current's, narrower beside it
                     val current = field(a, "currentRow") as ViewGroup
                     check("$l, current, side bar $side", (0 until current.childCount).map { current.getChildAt(it) as TextView } + field(a, "currentTitle") as TextView)

@@ -16,7 +16,7 @@ import app.mg4dash.car.CarProps
 import app.mg4dash.car.CarWindows
 import app.mg4dash.car.ReadyState
 import app.mg4dash.car.VehicleState
-import app.mg4dash.cards.CarCard
+import app.mg4dash.car.CarReadings
 import app.mg4dash.climate.ClimateHold
 import app.mg4dash.energy.ChargeLimit
 import app.mg4dash.media.MediaHub
@@ -276,7 +276,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
 
     /** Seen from behind once plugged in or in reverse, from the front again after; a side chosen by hand is left alone until then. */
     private fun turn() {
-        val now = VehicleState.isPlugged(car.chargeStatus) || gear == CarCard.GEAR_R
+        val now = VehicleState.isPlugged(car.chargeStatus) || gear == CarReadings.GEAR_R
         if (now == behind) return
         behind = now
         aim(true)
@@ -286,7 +286,7 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
 
     private suspend fun power() {
         val r = withContext(Dispatchers.IO) {
-            if (BuildConfig.MOCK) return@withContext Reading(true, CarCard.debugLiveKw?.takeIf { it != 0f })
+            if (BuildConfig.MOCK) return@withContext Reading(true, CarReadings.debugLiveKw?.takeIf { it != 0f })
             fun <T> tried(read: () -> T): T? = try { read() } catch (_: Exception) { null }
             val volts = tried { CarProps.getFloat(CarProps.BMS_PACK_VOL) }?.takeIf { it in 100f..900f }
             val amps = tried { CarProps.getFloat(CarProps.BMS_PACK_CRNT) }?.takeIf { it.isFinite() }
@@ -330,13 +330,13 @@ internal class BetterLauncherHost(private val a: AppCompatActivity) : GaugeHost,
                 else {
                     val (turn, speed, pedal) = VehicleActivity.motionReader()
                     braking = CarMotion.brakeOf(pedal, braking)
-                    stage.follow(speed, gear == CarCard.GEAR_R, CarMotion.signalOf(turn), braking)
+                    stage.follow(speed, gear == CarReadings.GEAR_R, CarMotion.signalOf(turn), braking)
                     stage.steer(withContext(Dispatchers.IO) {
                         if (BuildConfig.MOCK) VehicleActivity.MOCK_STEER_DEG?.let { Math.toRadians(it.toDouble()).toFloat() }
                         else try { CarBridge.steerAngleRad() } catch (_: Exception) { null }
                     })
                 }
-                delay(CarCard.MOTION_MS)
+                delay(CarReadings.MOTION_MS)
             }
         } finally { stage.still() }
     }

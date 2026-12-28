@@ -24,7 +24,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "fr-w1920dp-h720dp-land-mdpi")
@@ -32,7 +31,7 @@ class SimpleScreenTest {
     private val prefs get() = Prefs(RuntimeEnvironment.getApplication())
 
     @Before fun reset() {
-        prefs.raw.edit().clear().putBoolean("car_3d_pages", false).putInt("heated_seats", 1).putBoolean("tutorial_shortcuts_seen", true).commit()
+        prefs.raw.edit().clear().putInt("heated_seats", 1).putBoolean("tutorial_shortcuts_seen", true).commit()
         prefs.homeStyle = Prefs.STYLE_SIMPLE
         prefs.barSide = 1
     }
@@ -71,7 +70,6 @@ class SimpleScreenTest {
         }
         prefs.phoneLayout = 2
         checkPage(PhoneActivity::class.java, simple = false)
-        checkPage(EnergyActivity::class.java)
         prefs.homeStyle = Prefs.STYLE_BIG
         prefs.phoneLayout = 1
         prefs.themeStyle = 1
@@ -84,19 +82,13 @@ class SimpleScreenTest {
         assertEquals(0, prefs.vehicleLayout)
     }
 
-    @Test fun energyRendersChargeAndV2lEvenWhenChangingTabs() = checkPage(EnergyActivity::class.java) {
-        render(VehicleState())
-        render(VehicleState(connected = true, chargeStatus = 1, chargeCtrl = 1, batteryPercent = 45))
-        click(R.string.simple_schedule)
-        click(R.string.chg_tab)
-        assertTrue(tab(R.string.simple_schedule).isSelected)
-        render(VehicleState(connected = true, chargeStatus = 13, dischargeCtrl = 1, batteryPercent = 71))
-        click(R.string.chg_v2l)
-        assertTrue(tab(R.string.chg_tab).isSelected)
-        assertTrue(views().filterIsInstance<TextView>().any { it.text.toString() == getString(R.string.simple_battery) })
-        render(VehicleState(connected = true, chargeStatus = 7))
-        click(R.string.vh_charge)
-        click(R.string.tr_col_cons)
+    @Test fun energyRendersChargeAndV2lOnEveryPage() = checkPage(EnergyActivity::class.java, simple = false) {
+        val board = hero!!
+        for (s in listOf(VehicleState(), VehicleState(connected = true, chargeStatus = 1, chargeCtrl = 1, batteryPercent = 45),
+            VehicleState(connected = true, chargeStatus = 13, dischargeCtrl = 1, batteryPercent = 71), VehicleState(connected = true, chargeStatus = 7))) {
+            render(s)
+            for (i in board.pages.indices) { board.open(i); layout(); render(s); assertEquals("the page stays the one chosen", i, board.index) }
+        }
     }
 
     @Test fun phoneCardFollowsTheCall() {
@@ -135,19 +127,6 @@ class SimpleScreenTest {
                 assertNotNull(key(R.string.ph_call))
             }
         } finally { CallBanner.endCall = end; CallBanner.acceptCall = accept; CallBanner.hfpAccept = hfp }
-    }
-
-    /** In the light Soft theme a panel's button keeps a background of its own (the charge button was white on white). */
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun chargeButtonStandsOutInTheLightTheme() {
-        prefs.themeMode = 2; prefs.themeStyle = 2
-        checkPage(EnergyActivity::class.java) {
-            render(VehicleState(connected = true, chargeStatus = 7, chargeCtrl = 2, batteryPercent = 70)); layout()
-            val key = views().filterIsInstance<TextView>().first { it.isClickable && it.text.toString() == getString(R.string.en_charge_now) }
-            val b = android.graphics.Bitmap.createBitmap(key.width, key.height, android.graphics.Bitmap.Config.ARGB_8888)
-            key.background.setBounds(0, 0, key.width, key.height); key.background.draw(android.graphics.Canvas(b))
-            assertNotEquals(app.mg4dash.ui.Themes.color(this, R.color.panel), b.getPixel(key.width / 2, 8))
-        }
     }
 
     @Test fun phoneSearchDiallerAndFavouritesShareTheWidgetSlots() {

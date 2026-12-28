@@ -1,10 +1,6 @@
 package app.mg4dash.showroom
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.RectF
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
@@ -12,8 +8,8 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * The floor under the car ("real shadow", validated 05/12): one ground texture, worked out flat in metres and laid in
- * perspective with the render's own camera. Three layers, in this order, then the car:
+ * The floor under the car ("real shadow", validated 05/12): one ground texture, worked out flat in metres, then the
+ * 3D car over it. Three layers, in this order:
  * - a light sheet that stands for the floor (light grey in the light theme, a very light blue-grey in the dark one);
  * - a very light hint of the paint on the floor, in front of the car and on its visible side;
  * - one shadow under the car, a soft rounded rectangle (and darker under the wheels in the dark theme).
@@ -39,11 +35,9 @@ object CarFloor {
     /** The wheels on the ground (x, y), metres. */
     val WHEELS = listOf(.895f to -1.273f, -.895f to -1.273f, .895f to 1.462f, -.895f to 1.462f)
 
-    private fun camera(view: PaintShop.View) = when (view) { PaintShop.View.Q34 -> Q34; PaintShop.View.SIDE -> SIDE; else -> null }
-
-    /** A ground point (z = 0) in the full-size render's pixels, null for a view with no floor (top). */
-    fun project(view: PaintShop.View, x: Float, y: Float): Pair<Float, Float>? {
-        val p = camera(view) ?: return null
+    /** A ground point (z = 0) in the full-size render's pixels: three-quarter, or the side. */
+    fun project(threeQuarter: Boolean, x: Float, y: Float): Pair<Float, Float> {
+        val p = if (threeQuarter) Q34 else SIDE
         val u = p[0] * x + p[1] * y + p[3]
         val v = p[4] * x + p[5] * y + p[7]
         val w = p[8] * x + p[9] * y + p[11]
@@ -76,7 +70,7 @@ object CarFloor {
         // b. The paint's hint, in front and on the visible side
         val dx = (x - .9f) / 1.7f; val dy = (y + 1f) / 2.6f
         val t = exp(-(dx * dx + dy * dy))
-        over(paint and 0xFFFFFF, (if (light) .16f else .20f) * t * tintGain)
+        over(paint and 0xFFFFFF, (if (light) .16f else .20f) * t)
         // c. The shadow
         val d = shadowDistance(x, y)
         val soft = if (light) .42f else .50f
@@ -107,43 +101,5 @@ object CarFloor {
         }
         // Straight alpha in, the bitmap premultiplies
         Bitmap.createBitmap(px, N, N, Bitmap.Config.ARGB_8888)
-    }
-
-    /** The fade at the view's edges: this share of its smaller side (the floor never shows a cut, 05/12). */
-    @androidx.annotation.VisibleForTesting internal var edge = .10f
-    /** Renders only: the paint's hint opacity multiplied (a lighter hint for bright paints, not decided yet). */
-    @androidx.annotation.VisibleForTesting internal var tintGain = 1f
-
-    /**
-     * The floor for a render laid at [box] (its whole frame, [w] its full-size width) in a view of [vw]×[vh], with its
-     * four edges faded out so it never stops on a hard line against the page's columns or the card's border. Made
-     * once per size and place (the caller keeps it), drawn before the car. Null for a view with no floor.
-     */
-    fun layer(view: PaintShop.View, box: RectF, w: Int, vw: Int, vh: Int, light: Boolean, paint: Int, fade: Boolean = true): Bitmap? {
-        if (vw <= 0 || vh <= 0) return null
-        val corners = listOf(-HALF to -HALF, HALF to -HALF, HALF to HALF, -HALF to HALF)
-        val k = box.width() / w
-        val dst = FloatArray(8)
-        corners.forEachIndexed { i, (x, y) ->
-            val (u, v) = project(view, x, y) ?: return null
-            dst[2 * i] = box.left + u * k; dst[2 * i + 1] = box.top + v * k
-        }
-        val n = N.toFloat()
-        val m = Matrix()
-        if (!m.setPolyToPoly(floatArrayOf(0f, 0f, n, 0f, n, n, 0f, n), 0, dst, 0, 4)) return null
-        val out = Bitmap.createBitmap(vw, vh, Bitmap.Config.ARGB_8888)
-        val c = Canvas(out)
-        c.drawBitmap(texture(light, paint), m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-        if (!fade) return out
-        // The edges faded: across, then down (each multiplies what is there)
-        val f = edge * minOf(vw, vh)
-        val wf = (f / vw).coerceAtMost(.5f); val hf = (f / vh).coerceAtMost(.5f)
-        val mask = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
-        val stops = intArrayOf(0, -0x1000000, -0x1000000, 0)
-        mask.shader = android.graphics.LinearGradient(0f, 0f, vw.toFloat(), 0f, stops, floatArrayOf(0f, wf, 1 - wf, 1f), android.graphics.Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, vw.toFloat(), vh.toFloat(), mask)
-        mask.shader = android.graphics.LinearGradient(0f, 0f, 0f, vh.toFloat(), stops, floatArrayOf(0f, hf, 1 - hf, 1f), android.graphics.Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, vw.toFloat(), vh.toFloat(), mask)
-        return out
     }
 }
