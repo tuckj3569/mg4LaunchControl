@@ -58,7 +58,7 @@ object Compat {
         return try { task.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { "timeout" }
     }
 
-    private const val ISSUES = "https://github.com/Skittle6938/MG4Dash/issues/new"
+    private const val ISSUES = "https://github.com/tuckj3569/mg4LaunchControl/issues/new"
 
     fun report(a: Activity): String {
         val s = CarBridge.state.value
@@ -73,7 +73,7 @@ object Compat {
             "${m.widthPixels}x${m.heightPixels}"
         } catch (_: Exception) { "?" }
         return buildString {
-            appendLine("MG4Dash ${BuildConfig.VERSION_NAME}")
+            appendLine("MG4 Launch Control ${BuildConfig.VERSION_NAME}")
             appendLine("Firmware: ${Firmware.version} (${Firmware.gen}, ${Firmware.family})")
             appendLine("Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.MODEL}, ${dm.widthPixels}x${dm.heightPixels} @${dm.densityDpi} (screen ${realSize(a)})")
             appendLine("Packages: caradapter=${pkg("com.saicmotor.caradapter")} launcher=${pkg("com.saicmotor.launcher")} hmi.launcher=${pkg(Firmware.LEGACY_LAUNCHER)} adapterservice=${pkg("com.saicmotor.adapterservice")} radio=${pkg("com.saicmotor.radio")} androidauto=${pkg("com.allgo.app.androidauto")}")

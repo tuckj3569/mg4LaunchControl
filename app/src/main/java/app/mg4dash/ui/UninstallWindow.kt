@@ -26,7 +26,7 @@ object UninstallWindow {
         app.keepsData?.let { a.getString(if (it) R.string.un_data_kept else R.string.un_data_lost) }).joinToString(" ")
 
     internal fun apps(a: Activity): List<App> = listOf(
-        App("MG4Dash", a.packageName, true, app.mg4dash.BuildConfig.VERSION_NAME, R.string.un_dash_what),
+        App("MG4 Launch Control", a.packageName, true, app.mg4dash.BuildConfig.VERSION_NAME, R.string.un_dash_what),
         App("MG4Radio", RadioDashUpdater.PKG, RadioDashUpdater.installed(a), RadioDashUpdater.installedVersion(a), R.string.un_radio_what,
             Uninstaller.keepsData(a, RadioDashUpdater.PKG)),
         App("MG4Link", AirlinkUpdater.PKG, AirlinkUpdater.installedVersion(a) != null, AirlinkUpdater.installedVersion(a), R.string.un_link_what,
@@ -62,9 +62,9 @@ object UninstallWindow {
         lateinit var d: AlertDialog
         val cancel = Rows.ghostButton(a, a.getString(R.string.cancel)) { d.dismiss() }
         val hold = Rows.actionButton(a, a.getString(R.string.un_hold), danger = true) { Toasts.show(a, R.string.un_hold) }.apply {
-            setOnLongClickListener { d.dismiss(); run(a, "MG4Dash") { (Uninstaller.uninstallDash(Uninstaller.CarOps(a.applicationContext), a.packageName).failed == null).also { if (!it) { VolumeBar.giveBack(a, undone = true); GlobalCallBanner.giveBack(a, undone = true); app.mg4dash.system.HvacDrawerOverlay.giveBack(a, undone = true); app.mg4dash.climate.ClimatePopup.refresh(a) } } }; true }
+            setOnLongClickListener { d.dismiss(); run(a, "MG4 Launch Control") { (Uninstaller.uninstallDash(Uninstaller.CarOps(a.applicationContext), a.packageName).failed == null).also { if (!it) { VolumeBar.giveBack(a, undone = true); GlobalCallBanner.giveBack(a, undone = true); app.mg4dash.system.HvacDrawerOverlay.giveBack(a, undone = true); app.mg4dash.climate.ClimatePopup.refresh(a) } } }; true }
         }
-        d = Windows.show(a, a.getString(R.string.un_confirm_title, "MG4Dash"), box, buttons = listOf(cancel, hold))
+        d = Windows.show(a, a.getString(R.string.un_confirm_title, "MG4 Launch Control"), box, buttons = listOf(cancel, hold))
     }
 
     /** Runs [work] off the main thread, then tells how it went (for MG4Dash itself, its process goes before). */

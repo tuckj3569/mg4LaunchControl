@@ -99,12 +99,12 @@ class SplashView(context: Context) : View(context) {
         paint.textSize = 34f
         paint.color = Color.WHITE
         paint.alpha = (255 * ease((revealTime - .45f) / .25f)).toInt()
-        canvas.drawText("MG4Dash", 0f, 20f, paint)
+        canvas.drawText("MG4 Launch Control", 0f, 20f, paint)
         paint.typeface = regular
         paint.textSize = 15f
         paint.color = 0xFF929CA6.toInt()
         paint.alpha = (255 * ease((revealTime - .6f) / .25f)).toInt()
-        canvas.drawText("Simply your Dash", 0f, 45f, paint)
+        canvas.drawText("Built on MG4Dash", 0f, 45f, paint)
 
         val shown = ease((revealTime - .85f) / .2f)
         for (i in 0..2) {

@@ -709,10 +709,10 @@ class SettingsActivity : AppCompatActivity() {
     /** MG4Dash's own line; returns its handle, null when it offers no update ([app.mg4dash.system.Updater.offersDash]). */
     private fun dashUpdate(upd: LinearLayout, onUpdateChanged: () -> Unit = {}): UpdateEntry? {
         // This launcher's own version only: no check, no Install, not part of Update All
-        if (!app.mg4dash.system.Updater.offersDash) { diagTouches(updateLine(upd, "MG4Dash", BuildConfig.VERSION_NAME, null).card); return null }
+        if (!app.mg4dash.system.Updater.offersDash) { diagTouches(updateLine(upd, "MG4 Launch Control", BuildConfig.VERSION_NAME, null).card); return null }
         val appNew = prefs.raw.getString("upd_new_app", null)?.takeIf { app.mg4dash.system.Updater.isNewer(it) }
         val checked = prefs.raw.getLong("upd_checked_at", 0L) > 0L
-        val row = updateLine(upd, "MG4Dash", when {
+        val row = updateLine(upd, "MG4 Launch Control", when {
             appNew != null -> updateAvailable(BuildConfig.VERSION_NAME, appNew)
             checked -> getString(R.string.st_upd_current, BuildConfig.VERSION_NAME)
             else -> BuildConfig.VERSION_NAME
@@ -810,7 +810,7 @@ class SettingsActivity : AppCompatActivity() {
             candidate = {
                 val rel = found?.takeIf { U.isNewer(it.version) }
                 val ver = rel?.version ?: prefs.raw.getString("upd_new_app", null)?.takeIf { U.isNewer(it) }
-                ver?.let { UpdateCandidate(app.mg4dash.system.UpdateAll.Target.DASH, "MG4Dash", BuildConfig.VERSION_NAME, it, rel) }
+                ver?.let { UpdateCandidate(app.mg4dash.system.UpdateAll.Target.DASH, "MG4 Launch Control", BuildConfig.VERSION_NAME, it, rel) }
             },
             setEnabled = { en -> externalEnabled = en; updButton.isEnabled = en && !U.state.value.busy },
             renderBatch = { st ->
@@ -1888,7 +1888,7 @@ class SettingsActivity : AppCompatActivity() {
         val cur = HomeSwitcher.currentHome(this)
         homeState.text = getString(R.string.st_current_home, when (cur) {
             HomeSwitcher.STOCK -> getString(R.string.st_home_stock)
-            HomeSwitcher.ours(this) -> "MG4Dash"
+            HomeSwitcher.ours(this) -> "MG4 Launch Control"
             null -> getString(R.string.st_home_none)
             else -> cur.flattenToShortString()
         })
@@ -1906,7 +1906,7 @@ class SettingsActivity : AppCompatActivity() {
         val status = TextView(this).apply {
             windowTextSize(20f); setPadding(dp(20), dp(10), dp(20), dp(4)); visibility = View.GONE
         }
-        val title = getString(R.string.st_log) + " · MG4Dash ${BuildConfig.VERSION_NAME} · ${BuildConfig.FLAVOR}"
+        val title = getString(R.string.st_log) + " · MG4 Launch Control ${BuildConfig.VERSION_NAME} · ${BuildConfig.FLAVOR}"
         val accent = app.mg4dash.ui.Themes.select(this)
         // Our own row of buttons (#36, #106): Refresh on the left, Export and Eject in the middle, Close on the right
         fun button(label: Int) = android.widget.Button(this, null, android.R.attr.borderlessButtonStyle).apply {
@@ -1926,7 +1926,7 @@ class SettingsActivity : AppCompatActivity() {
             addView(ScrollView(this@SettingsActivity).apply { addView(view) }, LinearLayout.LayoutParams(-1, dp(430)))
             addView(status)
             addView(row, LinearLayout.LayoutParams(-1, -2))
-        }, sub = "MG4Dash ${BuildConfig.VERSION_NAME} · ${BuildConfig.FLAVOR}", widthDp = 1500)
+        }, sub = "MG4 Launch Control ${BuildConfig.VERSION_NAME} · ${BuildConfig.FLAVOR}", widthDp = 1500)
         logDialog = d
         var radioLines: List<Pair<Long, String>> = emptyList()
         // Radio Dash's lines among ours (#80): read from logcat, which takes a moment
