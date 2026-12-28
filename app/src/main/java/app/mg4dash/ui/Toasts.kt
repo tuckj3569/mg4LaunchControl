@@ -42,7 +42,8 @@ object Toasts {
         // Always our theme, whoever calls (a service, the car's context); enlarged in Grand affichage
         val c = Themes.themed(base)
         val d = c.resources.displayMetrics.density
-        val tv = TextView(c).apply {
+        // A new one for each try: Android 9 keeps a view whose window was refused as "already added", and showing it again crashes
+        fun bubble() = TextView(c).apply {
             this.text = text; gravity = Gravity.CENTER
             setTextColor(Themes.color(c, R.color.text_value)); setTextSize(TypedValue.COMPLEX_UNIT_SP, TEXT_SP)
             maxWidth = maxWidth(c.resources.displayMetrics.widthPixels)
@@ -56,8 +57,10 @@ object Toasts {
             elevation = 8 * d
         }
         remove()
+        val window = addWindow(c, (110 * d).toInt(), ::bubble)
+        val tv = window ?: bubble()
         synchronized(sent) { sent += tv; if (sent.size > 50) sent.removeAt(0) }
-        if (!addWindow(c, tv, (110 * d).toInt())) {
+        if (window == null) {
             Toast(c.applicationContext).apply {
                 duration = if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
                 @Suppress("DEPRECATION") view = tv
@@ -73,18 +76,18 @@ object Toasts {
     fun show(context: Context, res: Int, long: Boolean = false) = show(context, context.getString(res), long)
 
     /** Above everything, Android Auto included (system-error type, as the lyrics); the user overlay type otherwise. */
-    private fun addWindow(c: Context, v: View, bottom: Int): Boolean {
-        val wm = c.applicationContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
+    private fun addWindow(c: Context, bottom: Int, make: () -> TextView): TextView? {
+        val wm = c.applicationContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return null
         val lp = WindowManager.LayoutParams(-2, -2, @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ERROR,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = bottom; title = "MG4Dash message"
         }
-        return try { wm.addView(v, lp); true } catch (_: Exception) {
+        return try { make().also { wm.addView(it, lp) } } catch (_: Exception) {
             try {
-                if (!Settings.canDrawOverlays(c)) return false
-                lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY; wm.addView(v, lp); true
-            } catch (_: Exception) { false }
+                if (!Settings.canDrawOverlays(c)) return null
+                lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY; make().also { wm.addView(it, lp) }
+            } catch (_: Exception) { null }
         }
     }
 
