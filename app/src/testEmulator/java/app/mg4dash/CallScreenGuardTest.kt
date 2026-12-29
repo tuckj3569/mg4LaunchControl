@@ -299,8 +299,8 @@ class CallScreenGuardTest {
 
     @Test fun theReadmesSayTheBannerIsOnMg4DashsScreens() {
         fun read(n: String) = listOf(java.io.File("../$n"), java.io.File(n)).first { it.exists() }.readText()
-        assertTrue(read("README.md").contains("a red banner at the top of MG4Dash's screens on some firmwares"))
-        assertTrue(read("README.fr.md").contains("un bandeau rouge en haut des écrans de MG4Dash sur certains firmwares"))
+        assertTrue(read("docs/mg4dash/README.md").contains("a red banner at the top of MG4Dash's screens on some firmwares"))
+        assertTrue(read("docs/mg4dash/README.fr.md").contains("un bandeau rouge en haut des écrans de MG4Dash sur certains firmwares"))
     }
 
     // ── Second review (21/12) ────────────────────────────────────────────────
@@ -375,8 +375,8 @@ class CallScreenGuardTest {
 
     @Test fun theReadmesSayHowToReachTheCarsPhone() {
         fun read(n: String) = listOf(java.io.File("../$n"), java.io.File(n)).first { it.exists() }.readText()
-        assertTrue(read("README.md").contains("a long press on the bar's phone icon (and with the button in the header of the full page)"))
-        assertTrue(read("README.fr.md").contains("un appui long sur l'icône téléphone de la barre (et par le bouton de l'en-tête sur la page complète)"))
+        assertTrue(read("docs/mg4dash/README.md").contains("a long press on the bar's phone icon (and with the button in the header of the full page)"))
+        assertTrue(read("docs/mg4dash/README.fr.md").contains("un appui long sur l'icône téléphone de la barre (et par le bouton de l'en-tête sur la page complète)"))
     }
 
     // ── Before the guard (cold start) and the map card's app on the A9 (21/12) ─

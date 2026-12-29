@@ -24,7 +24,7 @@ driving. Before you start something big, open an issue or a discussion so we can
 A *card* is a widget placed in one of the home screen's places. A card follows the **card contract**
 (`app/src/main/java/app/mg4dash/cards/HomeCard.kt`), so the home screen handles it like every other card.
 
-The README chapter [Build and propose a home card (widget)](README.md#build-and-propose-a-home-card-widget) walks
+The README chapter [Build and propose a home card (widget)](docs/mg4dash/README.md#build-and-propose-a-home-card-widget) walks
 through a real card (Guidance) step by step, with the tests to add and how to submit it. This page is the short
 reference.
 

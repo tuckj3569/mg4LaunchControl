@@ -1,6 +1,9 @@
+> [!NOTE]
+> Ceci est le manuel de [MG4Dash](https://github.com/Skittle6938/MG4Dash), l'original sur lequel est construit [MG4 Launch Control](../../README.md). Les réglages, les médias, les profils et la récupération s'appliquent toujours ; son accueil à cartes est remplacé ici par l'accueil 3D.
+
 <div align="center">
 
-<img src="docs/brand/logo.svg" width="112" alt="Logo MG4Dash">
+<img src="../brand/logo.svg" width="112" alt="Logo MG4Dash">
 
 # MG4Dash
 
@@ -17,7 +20,7 @@ Il fonctionne sur tous les firmwares connus d'autoradio de la MG4 (SWI69, SWI131
 > [!NOTE]
 > Dernière version stable : **1.9.2** ([versions](https://github.com/Skittle6938/MG4Dash/releases)). Cette page décrit la version actuelle de `main` ; ce qui arrive après la 1.9.2 sort d'abord en bêtas, que l'appli propose par défaut ; désactivez *Inclure les versions bêta (MG4Dash et MG4Radio)* dans Réglages › **Système** (avec *Avancé* activé) pour n'avoir que les versions stables ([Mises à jour](#mises-à-jour-sauvegardes-et-applis-compagnons)).
 
-![Écran d'accueil de MG4Dash](docs/screenshots/home.png)
+![Écran d'accueil de MG4Dash](../screenshots/home.png)
 
 ## Sommaire
 
@@ -100,7 +103,7 @@ Pour aider à prendre en charge votre firmware, ouvrez Réglages › **Système*
 
 ## L'écran d'accueil
 
-![Écran d'accueil en mode clair](docs/screenshots/home_light.png)
+![Écran d'accueil en mode clair](../screenshots/home_light.png)
 
 L'accueil par défaut (style *Standard*, disposition *Complète*) affiche, de gauche à droite :
 
@@ -154,7 +157,7 @@ L'énergie restante est le niveau de charge × la santé estimée de la batterie
 
 Pendant qu'une recharge ou un V2L débite, la carte affiche sa courbe en direct, avec un bouton Arrêter et le prix de la recharge.
 
-![Puissance en direct dans la carte énergie, en roulant](docs/screenshots/home_energy_card_power_driving.png)
+![Puissance en direct dans la carte énergie, en roulant](../screenshots/home_energy_card_power_driving.png)
 
 </details>
 
@@ -206,7 +209,7 @@ Votre vitesse, la limitation et les zones de radars peuvent s'afficher sur cette
 
 | | | |
 |---|---|---|
-| ![Carte Derniers trajets](docs/screenshots/card_trips.png) | ![Carte Avertisseur](docs/screenshots/card_radar.png) | ![Carte Guidage](docs/screenshots/card_nav.png) |
+| ![Carte Derniers trajets](../screenshots/card_trips.png) | ![Carte Avertisseur](../screenshots/card_radar.png) | ![Carte Guidage](../screenshots/card_nav.png) |
 
 <details>
 <summary>La carte Application : la carte, une autre appli, le plein écran et la fenêtre détachée</summary>
@@ -220,7 +223,7 @@ Votre vitesse, la limitation et les zones de radars peuvent s'afficher sur cette
 
 | Planificateur de trajet VE dans la carte Application | Bandeau de guidage sur la carte |
 |---|---|
-| ![Planificateur de trajet VE dans la carte Application](docs/screenshots/home_map_app_planner.png) | ![Bandeau de guidage](docs/screenshots/home_map_layout_nav.png) |
+| ![Planificateur de trajet VE dans la carte Application](../screenshots/home_map_app_planner.png) | ![Bandeau de guidage](../screenshots/home_map_layout_nav.png) |
 
 </details>
 
@@ -233,7 +236,7 @@ Votre vitesse, la limitation et les zones de radars peuvent s'afficher sur cette
 
 | Consommation | Raccourcis |
 |---|---|
-| ![Carte Consommation](docs/screenshots/home_map_layout_consumption.png) | ![Carte Raccourcis](docs/screenshots/home_map_layout_shortcuts.png) |
+| ![Carte Consommation](../screenshots/home_map_layout_consumption.png) | ![Carte Raccourcis](../screenshots/home_map_layout_shortcuts.png) |
 
 </details>
 
@@ -246,11 +249,11 @@ Votre vitesse, la limitation et les zones de radars peuvent s'afficher sur cette
 - sous les tuiles, les options de l'emplacement : l'appli de la carte Application, les adresses de la Web app, l'effet du *Double appui* (*Plein écran* ou *Fenêtre*), combien de temps une page reste réveillée après un toucher, et la *Barre de connexion* à cet endroit ;
 - **Par défaut** remet la disposition d'origine ; **Terminé** ou la touche Accueil ferme le mode édition.
 
-![Mode édition](docs/screenshots/edit_cards.png)
+![Mode édition](../screenshots/edit_cards.png)
 
 **Cartes proposées** : Réglages › **Accueil** › *Cartes proposées…* (avec *Avancé* activé) liste toutes les cartes, sur trois colonnes par ordre alphabétique. Décochez celles que vous n'utilisez jamais : elles quittent l'accueil et le mode édition, et reviennent à leur place si vous les recochez. Sur une nouvelle installation, *Bilan conso* est décoché ici : cochez-le pour le placer depuis le mode édition.
 
-![Cartes proposées](docs/screenshots/cards_offered.png)
+![Cartes proposées](../screenshots/cards_offered.png)
 
 **Styles d'accueil** (Réglages › **Accueil** › *Style d'accueil*) :
 
@@ -262,23 +265,23 @@ Votre vitesse, la limitation et les zones de radars peuvent s'afficher sur cette
 
 Dans **Réglages › Accueil › Présentation des pages**, choisissez **Selon l’accueil**, **Épuré** ou **Complet** séparément pour la clim, le téléphone, l’énergie et le véhicule. Par défaut, seul l’accueil Épuré ouvre ces pages en trois volets. Touchez les onglets du bas ou balayez le volet voulu. Les commandes restent côté conducteur.
 
-![Accueil Épuré](docs/screenshots/home_simple.png)
+![Accueil Épuré](../screenshots/home_simple.png)
 
 | Clim, en trois volets | Énergie |
 |---|---|
-| ![Clim, en trois volets](docs/screenshots/simple_climate.png) | ![Énergie](docs/screenshots/simple_energy.png) |
+| ![Clim, en trois volets](../screenshots/simple_climate.png) | ![Énergie](../screenshots/simple_energy.png) |
 | **Véhicule** | **Téléphone** |
-| ![Véhicule](docs/screenshots/simple_vehicle.png) | ![Téléphone](docs/screenshots/simple_phone.png) |
+| ![Véhicule](../screenshots/simple_vehicle.png) | ![Téléphone](../screenshots/simple_phone.png) |
 
 | Grand affichage, *Quatre* | Standard, *Carte à droite* |
 |---|---|
-| ![Grand affichage, quatre emplacements](docs/screenshots/big_quad.png) | ![Standard, carte à droite](docs/screenshots/home_map_layout.png) |
+| ![Grand affichage, quatre emplacements](../screenshots/big_quad.png) | ![Standard, carte à droite](../screenshots/home_map_layout.png) |
 
 La **barre** peut être verticale côté conducteur (par défaut), forcée à gauche ou à droite, ou horizontale en bas avec l'horloge ; *Barre latérale large* lui donne la barre et les icônes plus grandes du Grand affichage, environ un tiers plus larges (Réglages › **Accueil** › *Barre*). Elle est activée par défaut sur une nouvelle installation.
 
 ## Menu de raccourcis
 
-![Menu de raccourcis](docs/screenshots/shortcuts_menu.png)
+![Menu de raccourcis](../screenshots/shortcuts_menu.png)
 
 Glissez un doigt vers le bas depuis tout en haut de l'écran. Le panneau suit le doigt, sur tous les écrans de MG4Dash et sur les autres applis, Android Auto compris. Remontez-le ou touchez à côté pour le fermer.
 
@@ -319,11 +322,11 @@ Placez la carte facultative **Paroles** depuis le mode édition de l'accueil. Qu
 
 ### Climatisation
 
-![Page Climatisation](docs/screenshots/climate.png)
+![Page Climatisation](../screenshots/climate.png)
 
 Le vrai tableau de bord de la voiture, avec l'air qui sort de ses bouches : orange quand ça chauffe, bleu quand ça refroidit, plus rapide quand la ventilation monte. Touchez le pare-brise, le visage ou les pieds pour choisir où va l'air. Les panneaux vitrés portent la température et la ventilation côté conducteur, et AUTO, A/C, ECO, recyclage et dégivrage de l'autre côté. Sur les voitures équipées, les sièges avant et le volant s'éclairent de leur chauffage, les sièges avec leur niveau ; un toucher sur le volant, ou sur le bouton en son centre, allume ou coupe son chauffage. Les boutons portent des icônes, de même taille dans toutes les langues. Un appui long sur l'image passe de la conduite à gauche à la conduite à droite. En thème clair, c'est une image de jour. Ouvrez-la depuis le bouton ventilateur de la barre ou la zone de température de la carte clim.
 
-![Page Climatisation, thème clair](docs/screenshots/climate_light.png)
+![Page Climatisation, thème clair](../screenshots/climate_light.png)
 
 ### Pop-up Climatisation au volant (SWI69)
 
@@ -349,11 +352,11 @@ Un mode camping, pour quand vous êtes absent ou que vous dormez dans la voiture
 - Il s'arrête après la dernière période, à la fin de la durée fixée ou sous 20 % de batterie, et s'arrête dès que les portes sont déverrouillées ou que la voiture roule.
 - **Ne laissez jamais un enfant ou un animal seul dans la voiture** : la clim peut s'arrêter à tout moment.
 
-![Clim maintenue, écran d'état](docs/screenshots/climhold_screen.png)
+![Clim maintenue, écran d'état](../screenshots/climhold_screen.png)
 
 ### Énergie
 
-![Page Énergie](docs/screenshots/energy.png)
+![Page Énergie](../screenshots/energy.png)
 
 Une voiture transparente avec sa batterie à sa vraie place, qui se remplit avec la charge. Le réchauffage de la batterie est posé juste au-dessus, la prise et le câble s'allument quand c'est branché. Autour : charge (marche / arrêt, limite de charge sur les 64 et 77 kWh, courant, temps restant, verrou du câble), charge programmée, V2L (avec ce qui reste avant l'arrêt automatique), et consommation par période avec la part de la conduite, de la clim, du chauffage de la batterie et des accessoires.
 
@@ -370,21 +373,21 @@ Chaque recharge AC et DC et chaque session V2L est enregistrée (appui long sur 
 
 ### Véhicule
 
-![Page Véhicule](docs/screenshots/vehicle.png)
+![Page Véhicule](../screenshots/vehicle.png)
 
 Votre voiture au centre, à vos couleurs : touchez-la pour l'autre vue (trois-quarts ou profil), appui long pour **Couleurs et style** (version, jantes, toit noir, couleurs MG et fun, livrées). Pression et température des pneus sous les roues. Comme sur la carte Voiture, les clignotants clignotent, les feux stop s'allument au freinage et les roues tournent à la vitesse de la voiture, dans le reflet au sol aussi en vue de profil. Une mention sous chaque valeur signale en ambre une pression sous 2,40 bar et en rouge sous 2,20 bar. Les alertes de la voiture s'affichent en rouge : « TPMS · À vérifier ». En haut à droite, le rapport engagé (P R N D), avec le témoin de frein de parking en P. Les feux de jour sont toujours doucement allumés ; feux allumés, en thème sombre, les phares, le feu arrière et la lumière sur la route devant s'allument aussi. À gauche, mode de conduite, direction et pédale de frein (mode Perso), récupération et conduite à une pédale, économie d'énergie, maintien de voie (seulement les modes que la voiture propose pour ce modèle), freinage d'urgence, régulateur (ACC ou TJA), reconnaissance des panneaux et alerte de somnolence, chacun se change d'un toucher, sur les voitures qui les ont. Un câble branché pour la recharge ou le V2L s'affiche dans la trappe, dans les deux vues. À droite, autonomie, trajets du jour, état de la voiture et applis en cours de l'autoradio (touchez la section autoradio). À droite de la voiture, un cadenas verrouille ou déverrouille les portes, et une bascule ferme (haut) ou ouvre (bas) toutes les vitres, avec Stop entre les deux et *C* (*Mémo* sur la page en trois volets) pour la position mémorisée ; les vitres descendent dans les portes de la voiture à mesure qu'elles s'ouvrent. Là où le firmware ne donne pas accès aux vitres, seul le cadenas reste.
 
-![Page Véhicule, thème clair](docs/screenshots/vehicle_light.png)
+![Page Véhicule, thème clair](../screenshots/vehicle_light.png)
 
 ### Son
 
-![Page Son](docs/screenshots/sound.png)
+![Page Son](../screenshots/sound.png)
 
 Ouvrez-la depuis la page Véhicule ou par un appui long sur lecture / pause. La voiture y est vue de dessus, à vos couleurs, livrée, toit et version. Faites glisser le point sur la voiture pour la balance et le fader ; égaliseur 5 bandes avec les préréglages de la voiture ou votre propre courbe. Ce sont les réglages de la voiture elle-même.
 
 ### Téléphone
 
-![Page Téléphone](docs/screenshots/phone.png)
+![Page Téléphone](../screenshots/phone.png)
 
 Appels récents, contacts avec recherche et clavier, depuis le téléphone connecté en Bluetooth. Les numéros s'écrivent comme dans le pays de la voiture. L'écran téléphone de la voiture ne s'ouvre jamais de lui-même, que l'appel soit lancé depuis MG4Dash, depuis le téléphone ou reçu : l'écran où l'on était reste, et l'appel s'affiche en petite carte avec *Raccrocher* (un bandeau rouge en haut des écrans de MG4Dash sur certains firmwares). Touchez-la pour ouvrir cette page. L'appli téléphone de la voiture reste accessible par un appui long sur l'icône téléphone de la barre (et par le bouton de l'en-tête sur la page complète), et Android Auto garde son propre écran téléphone. En trois volets, la page montre aussi l'appel : *Répondre* et *Refuser* quand ça sonne, puis *Raccrocher* et sa durée. Une recherche en chiffres porte sur les numéros et sur les noms.
 
@@ -405,9 +408,9 @@ Touchez la **roue dentée** de la barre. Les Réglages ont quatre onglets, et le
 
 | Accueil | Apparence |
 |---|---|
-| ![Réglages, Accueil](docs/screenshots/settings_home.png) | ![Réglages, Apparence](docs/screenshots/settings_look.png) |
+| ![Réglages, Accueil](../screenshots/settings_home.png) | ![Réglages, Apparence](../screenshots/settings_look.png) |
 | **Voiture** | **Système** |
-| ![Réglages, Voiture](docs/screenshots/settings_car.png) | ![Réglages, Système](docs/screenshots/settings_system.png) |
+| ![Réglages, Voiture](../screenshots/settings_car.png) | ![Réglages, Système](../screenshots/settings_system.png) |
 
 **Les réglages d'une carte ou d'une page** (appui long sur la carte ; la plupart de ces fenêtres s'ouvrent aussi depuis Réglages › **Voiture**) :
 
@@ -427,7 +430,7 @@ Touchez la **roue dentée** de la barre. Les Réglages ont quatre onglets, et le
 | Modèle de batterie, capacité neuve | Page Énergie › batterie |
 | Mode de conduite et régénération repris par profil | Fenêtre du profil |
 
-![Réglages de la carte Climatisation](docs/screenshots/climate_options.png)
+![Réglages de la carte Climatisation](../screenshots/climate_options.png)
 
 <details>
 <summary>Le clavier MG4Dash</summary>
@@ -484,18 +487,18 @@ Les étoiles peuvent aussi ouvrir, fermer ou arrêter toutes les vitres, et la p
 
 ### Images de fond et écran de démarrage
 
-![Accueil avec une image de fond](docs/screenshots/home_picture.png)
+![Accueil avec une image de fond](../screenshots/home_picture.png)
 
 Réglages › **Apparence** › *Image de fond · Sombre*, *Image de fond · Clair* et *Écran de démarrage* ouvrent chacun les images trouvées : fichiers JPG, PNG ou WebP à la racine de la clé USB ou dans son dossier `MG4Dash`, ou dans `Download/MG4Dash` dans la mémoire de la voiture. Celle que vous touchez est copiée dans MG4Dash et recadrée à l'écran de 1920 × 720, centrée et jamais déformée ; la clé peut ensuite être retirée. La première tuile (*Couleurs unies*, ou le *Logo MG4Dash* pour l'écran de démarrage) revient à celles de MG4Dash.
 
 - Chaque profil a ses propres images ; une image qu'aucun profil n'utilise plus est supprimée. Elles font partie de la [sauvegarde des réglages](#mises-à-jour-sauvegardes-et-applis-compagnons).
 - *Fond des widgets sur une image* : 0, 25, 50 (par défaut), 75 ou 100 %, noir en apparence sombre et blanc en apparence claire. La carte, la Web app, les cartes Android Auto, Guidage et Média restent opaques.
 
-![Réglages, Apparence, les lignes des images](docs/screenshots/settings_look_pictures.png)
+![Réglages, Apparence, les lignes des images](../screenshots/settings_look_pictures.png)
 
 **Luminosité** (Réglages › **Apparence** › *Luminosité*) : *Intelligente* par défaut, *D'origine* est le mode automatique d'Android. Le capteur de lumière de la voiture ne donne pas de vraie mesure à Android : le mode intelligent estime donc la lumière extérieure à partir de la hauteur du soleil à la position de la voiture, de la couverture nuageuse des prévisions et des feux. Chaque correction faite avec la barre de luminosité du menu de raccourcis devient un point de sa courbe.
 
-![Luminosité intelligente et sa courbe apprise](docs/screenshots/brightness_curve.png)
+![Luminosité intelligente et sa courbe apprise](../screenshots/brightness_curve.png)
 
 <details>
 <summary>La courbe de luminosité en détail</summary>
@@ -513,13 +516,13 @@ Vous pouvez créer jusqu’à cinq profils et les choisir en haut des **Réglage
 - **Copier depuis…** copie les catégories choisies et garde les interrupteurs du profil destinataire. **Dupliquer le profil** copie les catégories et leurs interrupteurs. Le nouveau profil peut ensuite être associé à son propre téléphone.
 - Dans **Réglages › Voiture › Touches étoile**, associez un appui court, long ou double sur **★ gauche** ou **☆ droite** à un profil, une page de Dash, *Basculer Android Auto*, l’ouverture, la fermeture ou l’arrêt de toutes les vitres, les sièges ou le volant chauffants (voitures équipées), ACC / TJA en alternance, le mode suivant du maintien de voie, une action Home Assistant si vous l’avez configuré, ou sur SWI69 à la [Pop-up Climatisation](#pop-up-climatisation-au-volant-swi69) (appui court seulement).
 
-![Gestion des profils](docs/screenshots/profile_window_fr.png)
+![Gestion des profils](../screenshots/profile_window_fr.png)
 
 ## Avertisseur de radars
 
 Activez *Radars* dans Réglages › **Voiture**, avec sa tuile du menu de raccourcis, ou en plaçant la carte **Avertisseur** sur l'accueil (pincez l'accueil). La carte affiche la limitation de vitesse de la route et vous avertit dans les zones de radars, à partir des données [OpenStreetMap](https://www.openstreetmap.org/copyright) et, en France, de la liste officielle si vous l'activez. L'avertisseur fonctionne tant qu'il est activé, avec ou sans sa carte, et ses alertes s'affichent par-dessus Android Auto. Un appui long sur sa tuile ouvre ses réglages.
 
-![Fenêtre de l'avertisseur de radars](docs/screenshots/radar_window.png)
+![Fenêtre de l'avertisseur de radars](../screenshots/radar_window.png)
 
 **Appui long sur la carte** pour tous ses réglages, dans une seule fenêtre :
 
@@ -533,7 +536,7 @@ Activez *Radars* dans Réglages › **Voiture**, avec sa tuile du menu de raccou
 
 ### Vitesse et zone sur la carte
 
-![Vitesse, limite et zone radar sur la carte Android Auto](docs/screenshots/radar_on_map.png)
+![Vitesse, limite et zone radar sur la carte Android Auto](../screenshots/radar_on_map.png)
 
 Activez *Radars*, puis appui long sur sa carte (ou Réglages › **Voiture** › *Radars*) › *Affichage* › *Vitesse et zone sur la carte*. Une petite bulle s'affiche alors en bas à gauche de la carte routière d'Android Auto sur l'accueil, dans la carte **Android Auto** et au centre de l'accueil **Épuré** pendant un guidage :
 
@@ -560,7 +563,7 @@ C'est MG4Dash qui la dessine par-dessus l'image : elle s'affiche donc avec Googl
 
 ## Mode Entretien et retour à l'accueil SAIC
 
-![Réglages, Système](docs/screenshots/settings_system.png)
+![Réglages, Système](../screenshots/settings_system.png)
 
 Réglages › **Système** › **Mode Entretien** remet l'accueil SAIC en un geste, exactement comme avant : pour un passage chez le concessionnaire ou un problème.
 
@@ -771,7 +774,7 @@ La première lance tous les tests unitaires (sans captures) ; la deuxième écri
 
 | La carte gabarit, dans un emplacement moyen, sombre | et clair |
 |---|---|
-| ![Carte gabarit, sombre](docs/screenshots/card_template_dark.png) | ![Carte gabarit, clair](docs/screenshots/card_template_light.png) |
+| ![Carte gabarit, sombre](../screenshots/card_template_dark.png) | ![Carte gabarit, clair](../screenshots/card_template_light.png) |
 
 ### 6. La proposer
 
@@ -782,7 +785,7 @@ Ouvrez une pull request, une carte par PR, et indiquez-y :
 - quels tests vous avez lancés et leur résultat ;
 - une capture si elle aide, depuis `app/build/screenshots/cards/` (sombre et clair).
 
-La CI la compile, lance les tests et le lint, et vérifie les traductions. Les autres règles (clés de réglages, commentaires du code) sont dans [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
+La CI la compile, lance les tests et le lint, et vérifie les traductions. Les autres règles (clés de réglages, commentaires du code) sont dans [CONTRIBUTING.md](../../CONTRIBUTING.md) (en anglais).
 
 ## Compiler MG4Dash
 
@@ -849,7 +852,7 @@ Les versions publiées sont réduites, optimisées et renommées avec R8 ; ce qu
 
 **Soutien** : MG4Dash est gratuit et le restera. S'il vous est utile, vous pouvez laisser quelques euros sur [Ko-fi](https://ko-fi.com/skittle6938). Entièrement facultatif, merci !
 
-**Licence** : logiciel libre sous [GNU General Public License v3](COPYING) ou ultérieure, pour toutes les versions publiées. Une partie de la détection du firmware et du code clim des anciens firmwares est adaptée de [MG4Control](https://github.com/SliDeeN/MG4Control) (GPL v3 ; code plus ancien sous licence MIT, notice dans [licenses/MG4Control-MIT.txt](licenses/MG4Control-MIT.txt)). Les requêtes à MG iSMART suivent [saic-python-client-ng](https://github.com/SAIC-iSmart-API/saic-python-client-ng) (licence MIT, notice dans [licenses/saic-python-client-ng-MIT.txt](licenses/saic-python-client-ng-MIT.txt)). Projet personnel, sans lien avec SAIC / MG. Utilisation à vos risques.
+**Licence** : logiciel libre sous [GNU General Public License v3](../../COPYING) ou ultérieure, pour toutes les versions publiées. Une partie de la détection du firmware et du code clim des anciens firmwares est adaptée de [MG4Control](https://github.com/SliDeeN/MG4Control) (GPL v3 ; code plus ancien sous licence MIT, notice dans [licenses/MG4Control-MIT.txt](../../licenses/MG4Control-MIT.txt)). Les requêtes à MG iSMART suivent [saic-python-client-ng](https://github.com/SAIC-iSmart-API/saic-python-client-ng) (licence MIT, notice dans [licenses/saic-python-client-ng-MIT.txt](../../licenses/saic-python-client-ng-MIT.txt)). Projet personnel, sans lien avec SAIC / MG. Utilisation à vos risques.
 
 <details>
 <summary>Annexe : capacités de batterie de la MG4 utilisées par défaut</summary>
