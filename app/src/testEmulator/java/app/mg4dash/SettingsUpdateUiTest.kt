@@ -42,7 +42,7 @@ class SettingsUpdateUiTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val radioItem = Item(Target.RADIO, "MG4Radio", Updater.Release("1.6.6-beta.7", "", 1_000_000L, ""))
     private val linkItem = Item(Target.LINK, "MG4Link", Updater.Release("2.3.2-beta3", "", 2_000_000L, ""))
-    private val dashItem = Item(Target.DASH, "MG4Dash", Updater.Release("1.9.3-beta9", "", 3_000_000L, ""))
+    private val dashItem = Item(Target.DASH, "MG4 Launch Control", Updater.Release("1.9.3-beta9", "", 3_000_000L, ""))
 
     @Before fun setUp() {
         Updater.offersDash = true
@@ -113,8 +113,8 @@ class SettingsUpdateUiTest {
         val act = Robolectric.buildActivity(SettingsActivity::class.java).setup().visible().get()
         idle()
 
-        val card = findCard(act.window.decorView, "MG4Dash")
-        assertNotNull("MG4Dash update card found", card)
+        val card = findCard(act.window.decorView, "MG4 Launch Control")
+        assertNotNull("This app's update card found", card)
         val topRow = card!!.getChildAt(0) as ViewGroup
         val texts = topRow.getChildAt(0) as ViewGroup
         val state = texts.getChildAt(1) as TextView
@@ -131,7 +131,7 @@ class SettingsUpdateUiTest {
         val act = Robolectric.buildActivity(SettingsActivity::class.java).setup().visible().get()
         idle()
 
-        val topRow = findCard(act.window.decorView, "MG4Dash")!!.getChildAt(0) as ViewGroup
+        val topRow = findCard(act.window.decorView, "MG4 Launch Control")!!.getChildAt(0) as ViewGroup
         assertEquals(BuildConfig.VERSION_NAME, ((topRow.getChildAt(0) as ViewGroup).getChildAt(1) as TextView).text.toString())
         assertEquals(View.GONE, topRow.getChildAt(1).visibility)
         assertNotNull(findCard(act.window.decorView, "MG4Radio")); assertNotNull(findCard(act.window.decorView, "MG4Link"))
@@ -144,7 +144,7 @@ class SettingsUpdateUiTest {
         val act = Robolectric.buildActivity(SettingsActivity::class.java).setup().visible().get()
         idle()
 
-        val dashCard = findCard(act.window.decorView, "MG4Dash")!!
+        val dashCard = findCard(act.window.decorView, "MG4 Launch Control")!!
         val radioCard = findCard(act.window.decorView, "MG4Radio")
         val linkCard = findCard(act.window.decorView, "MG4Link")
 
@@ -249,7 +249,7 @@ class SettingsUpdateUiTest {
         fun prepare(): Triple<SettingsActivity, Map<String, Triple<TextView, Button, ProgressBar>>, Button?> {
             val act = Robolectric.buildActivity(SettingsActivity::class.java).setup().visible().get()
             idle()
-            val dashCard = findCard(act.window.decorView, "MG4Dash")!!
+            val dashCard = findCard(act.window.decorView, "MG4 Launch Control")!!
             val radioCard = findCard(act.window.decorView, "MG4Radio")!!
             val linkCard = findCard(act.window.decorView, "MG4Link")!!
             val parts = mapOf(
