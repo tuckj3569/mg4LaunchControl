@@ -123,6 +123,8 @@ object Compat {
             appendLine("Old SDK: " + sdkClasses(a))
             appendLine("Media: " + listOf("com.saicmotor.service.media", "com.saicmotor.service.radio", "com.saicmotor.media", "com.saicmotor.radio",
                 "com.saicmotor.hmi.media", "com.saicmotor.hmi.radio").joinToString(" ") { "${it.removePrefix("com.saicmotor.")}=${pkg(it)}" })
+            if (app.mg4dash.system.RadioDashUpdater.installed(a)) appendLine("MG4Radio: ${app.mg4dash.system.RadioDashUpdater.installedVersion(a) ?: "?"}, " +
+                "in place of the car's radio: ${app.mg4dash.system.RadioBridge.installed(a).joinToString(" ").ifEmpty { "no" }}")
             append("Apps: " + saicApps(a))
         }
     }

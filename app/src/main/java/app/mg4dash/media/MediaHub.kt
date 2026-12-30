@@ -1421,6 +1421,8 @@ object MediaHub {
                             else -> pkg
                         }
                         Log.i(TAG, "audio source: $pkg ($type) → $src")
+                        carRadioHolds = src == RADIO && pkg != RADIO && carRadioBeside(pkg, radioDashInstalled, app.mg4dash.system.RadioBridge.installed(context))
+                        if (carRadioHolds) Log.w(TAG, "the car's own radio has the source beside MG4Radio: no command to MG4Radio's tuner")
                         // Wheel silence: over once the app has had the sound back for a moment; the radio taking it again
                         // (its station change undone, ~1 s after next / previous) keeps it on
                         if (wheelSilence) {
@@ -1452,7 +1454,7 @@ object MediaHub {
                                     main.postDelayed({ endWheelSilence("radio paused") }, WHEEL_SILENCE_NO_RESUME_MS)
                                 }
                             }
-                            if (fwd != null) undoRadioSkip(fwd) { giveBack() } else main.post { giveBack() }
+                            if (fwd != null && !carRadioHolds) undoRadioSkip(fwd) { giveBack() } else main.post { giveBack() }
                             return@newProxyInstance null
                         }
                         main.post {
@@ -2192,8 +2194,22 @@ object MediaHub {
         appContext?.let { app.mg4dash.car.CarMediaMute.unmute(it, why) }
     }
 
+    /**
+     * The car's own radio service took the source while MG4Radio runs beside it, not in its place (its bridge absent).
+     * The two share one tuner, and the DAB driver crashed with both on it, taking Android down (SWI165 R04, eight times
+     * in a week, 1 to 2 s after the car's radio took the source; SWI68 R46, #111). What we send to undo the radio's
+     * passage goes to MG4Radio, which did not take the source: nothing to undo there, and its tuner is left alone.
+     */
+    @Volatile private var carRadioHolds = false
+
+    /** [pkg] announcing the radio is the car's own radio, with MG4Radio ([radioDash]) beside it; [bridge]: what MG4Radio replaced. */
+    internal fun carRadioBeside(pkg: String?, radioDash: Boolean, bridge: List<String>): Boolean =
+        radioDash && (pkg == app.mg4dash.system.RadioBridge.SERVICE || pkg == app.mg4dash.system.RadioBridge.SCREEN) &&
+            app.mg4dash.system.RadioBridge.SERVICE !in bridge
+
     /** Pauses the radio: through its session, otherwise through its service. */
     private fun pauseRadio() {
+        if (carRadioHolds) { Log.i(TAG, "pausing the radio: left out, the car's own radio has the source"); return }
         val rc = browserControllers[RADIO] ?: lastCandidates.firstOrNull { it.packageName == RADIO }
         Log.i(TAG, "pausing the radio")
         if (rc != null) rc.transportControls.pause() else radioCommand { SaicRadio.pause() }
