@@ -5,8 +5,13 @@ import app.mg4dash.system.RadioBridge
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** SWI165 R04: the car's own radio and MG4Radio on one tuner crashed the DAB driver, and Android with it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class CarRadioBesideTest {
     private val service = "com.saicmotor.service.radio"; private val screen = "com.saicmotor.hmi.radio"
 
