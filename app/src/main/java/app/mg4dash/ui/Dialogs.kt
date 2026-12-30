@@ -1,5 +1,6 @@
 package app.mg4dash.ui
 
+import app.mg4dash.system.weakSnapshot
 import android.app.Dialog
 import android.widget.TextView
 import app.mg4dash.R
@@ -31,7 +32,7 @@ object Dialogs {
      * Each window's own close handling runs (its dismiss listener), as with its cross.
      */
     fun closeAll() {
-        open.keys.toList().forEach { if (it.isShowing) runCatching { it.dismiss() } }
+        open.keys.weakSnapshot().forEach { if (it.isShowing) runCatching { it.dismiss() } }
         open.clear()
         Themes.closePopups()
     }

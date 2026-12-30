@@ -1,5 +1,6 @@
 package app.mg4dash.ui
 
+import app.mg4dash.system.weakSnapshot
 import android.app.Activity
 import android.content.Context
 import android.provider.Settings
@@ -298,7 +299,7 @@ object Themes {
     fun track(p: android.widget.PopupWindow) { popups[p] = true }
 
     /** Closes every menu or panel the app placed (the car's Home key, 24/11). */
-    fun closePopups() = popups.keys.toList().forEach { if (it.isShowing) runCatching { it.dismiss() } }
+    fun closePopups() = popups.keys.weakSnapshot().forEach { if (it.isShowing) runCatching { it.dismiss() } }
     private var lastOpen = false
 
     /**

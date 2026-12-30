@@ -1,5 +1,6 @@
 package app.mg4dash.climate
 
+import app.mg4dash.system.weakSnapshot
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -93,7 +94,7 @@ object IceAlert {
 
     private val tick = object : Runnable {
         override fun run() {
-            watched.toList().forEach { it.invalidate() }
+            watched.weakSnapshot().forEach { it.invalidate() }
             if (blinking(sinceStart())) main.postDelayed(this, TICK_MS) else { ticking = false; watched.clear() }
         }
     }

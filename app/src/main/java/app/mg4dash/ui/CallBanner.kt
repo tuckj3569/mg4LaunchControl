@@ -1,5 +1,6 @@
 package app.mg4dash.ui
 
+import app.mg4dash.system.weakSnapshot
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothProfile
@@ -173,7 +174,7 @@ object CallBanner {
 
     /** A call changed (hands-free profile's event): each banner on screen reads the call now. */
     fun poke() {
-        val views = synchronized(shownOn) { shownOn.toList() }
+        val views = synchronized(shownOn) { shownOn.weakSnapshot() }
         for (v in views) (v.getTag(R.id.call_banner_tick) as? Runnable)?.let { t -> v.post { v.removeCallbacks(t); v.post(t) } }
     }
 
